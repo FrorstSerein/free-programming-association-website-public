@@ -1,0 +1,14 @@
+{
+	admin off
+	auto_https disable_redirects
+	persist_config off
+	skip_install_trust
+}
+
+https://localhost:8443 {
+	bind 127.0.0.1
+	tls internal
+	reverse_proxy 127.0.0.1:8871 {
+		header_up X-Association-Client-IP {remote_host}
+	}
+}

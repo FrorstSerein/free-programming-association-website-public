@@ -1,0 +1,16 @@
+{
+  "name": "association-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build && esbuild community.js --bundle --format=esm --target=es2020 --minify --outfile=site-build/community.js"
+  },
+  "dependencies": {
+    "vue": "3.5.26"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.3",
+    "esbuild": "0.27.7",
+    "vite": "7.3.1"
+  }
+}

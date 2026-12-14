@@ -1,0 +1,1290 @@
+[
+  {
+    "kind": "activity",
+    "slug": "activity-dfs",
+    "title": "图遍历练习（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "photo": {
+      "url": "assets/dfs-bfs-workshop.webp",
+      "width": 963,
+      "height": 1100,
+      "alt": "示例插图"
+    }
+  },
+  {
+    "kind": "activity",
+    "slug": "activity-number-theory",
+    "title": "数论基础（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "photo": {
+      "url": "assets/archive/record-number-theory.webp",
+      "width": 800,
+      "height": 540,
+      "alt": "示例插图"
+    }
+  },
+  {
+    "kind": "activity",
+    "slug": "activity-linear",
+    "title": "线性结构（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "photo": {
+      "url": "assets/archive/record-linear.webp",
+      "width": 800,
+      "height": 540,
+      "alt": "示例插图"
+    }
+  },
+  {
+    "kind": "activity",
+    "slug": "activity-camp",
+    "title": "假期训练营（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "photo": {
+      "url": "assets/archive/record-camp.webp",
+      "width": 800,
+      "height": 540,
+      "alt": "示例插图"
+    }
+  },
+  {
+    "kind": "activity",
+    "slug": "activity-study",
+    "title": "结对学习（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "photo": {
+      "url": "assets/archive/record-study.webp",
+      "width": 800,
+      "height": 540,
+      "alt": "示例插图"
+    }
+  },
+  {
+    "kind": "activity",
+    "slug": "activity-ai",
+    "title": "人工智能入门（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "photo": {
+      "url": "assets/archive/record-ai.webp",
+      "width": 800,
+      "height": 540,
+      "alt": "示例插图"
+    }
+  },
+  {
+    "kind": "activity",
+    "slug": "activity-robotics",
+    "title": "机器人小组（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "photo": {
+      "url": "assets/robotics-showcase.webp",
+      "width": 693,
+      "height": 389,
+      "alt": "示例插图"
+    }
+  },
+  {
+    "kind": "activity",
+    "slug": "activity-photos",
+    "title": "活动图集（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "gallery": [
+      {
+        "url": "assets/robotics-showcase.webp",
+        "width": 693,
+        "height": 389,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 01"
+      },
+      {
+        "url": "assets/tech-exchange.webp",
+        "width": 1440,
+        "height": 1084,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 02"
+      },
+      {
+        "url": "assets/archive/events-003.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 03"
+      },
+      {
+        "url": "assets/archive/events-004.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 04"
+      },
+      {
+        "url": "assets/gallery-computer-lab.webp",
+        "width": 1269,
+        "height": 951,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 05"
+      },
+      {
+        "url": "assets/archive/events-006.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 06"
+      },
+      {
+        "url": "assets/gallery-algorithm-class.webp",
+        "width": 1144,
+        "height": 803,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 07"
+      },
+      {
+        "url": "assets/archive/events-008.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 08"
+      },
+      {
+        "url": "assets/archive/events-009.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 09"
+      },
+      {
+        "url": "assets/archive/events-010.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 10"
+      },
+      {
+        "url": "assets/association-group.webp",
+        "width": 1440,
+        "height": 974,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 11"
+      },
+      {
+        "url": "assets/archive/events-012.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 12"
+      },
+      {
+        "url": "assets/archive/events-013.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 13"
+      },
+      {
+        "url": "assets/archive/events-014.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 14"
+      },
+      {
+        "url": "assets/archive/events-015.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 15"
+      },
+      {
+        "url": "assets/archive/events-016.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 16"
+      },
+      {
+        "url": "assets/archive/events-017.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 17"
+      },
+      {
+        "url": "assets/archive/events-018.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 18"
+      },
+      {
+        "url": "assets/archive/events-019.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 19"
+      },
+      {
+        "url": "assets/archive/events-020.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 20"
+      },
+      {
+        "url": "assets/archive/events-021.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 21"
+      },
+      {
+        "url": "assets/archive/events-022.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 22"
+      },
+      {
+        "url": "assets/archive/events-023.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 23"
+      },
+      {
+        "url": "assets/archive/events-024.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 24"
+      },
+      {
+        "url": "assets/archive/events-025.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 25"
+      },
+      {
+        "url": "assets/archive/events-026.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 26"
+      },
+      {
+        "url": "assets/archive/events-027.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 27"
+      },
+      {
+        "url": "assets/archive/events-028.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 28"
+      },
+      {
+        "url": "assets/archive/events-029.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 29"
+      },
+      {
+        "url": "assets/archive/events-030.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 30"
+      },
+      {
+        "url": "assets/archive/events-031.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 31"
+      },
+      {
+        "url": "assets/archive/events-032.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 32"
+      },
+      {
+        "url": "assets/archive/events-033.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 33"
+      },
+      {
+        "url": "assets/archive/events-034.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 34"
+      },
+      {
+        "url": "assets/archive/events-035.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 35"
+      },
+      {
+        "url": "assets/archive/events-036.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 36"
+      },
+      {
+        "url": "assets/archive/events-037.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 37"
+      },
+      {
+        "url": "assets/archive/events-038.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 38"
+      },
+      {
+        "url": "assets/archive/events-039.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 39"
+      },
+      {
+        "url": "assets/archive/events-040.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 40"
+      },
+      {
+        "url": "assets/archive/events-041.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 41"
+      },
+      {
+        "url": "assets/archive/events-042.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 42"
+      },
+      {
+        "url": "assets/archive/events-043.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 43"
+      },
+      {
+        "url": "assets/archive/events-044.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 44"
+      },
+      {
+        "url": "assets/archive/events-045.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 45"
+      },
+      {
+        "url": "assets/archive/events-046.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 46"
+      },
+      {
+        "url": "assets/archive/events-047.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 47"
+      },
+      {
+        "url": "assets/archive/events-048.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 48"
+      },
+      {
+        "url": "assets/archive/events-049.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 49"
+      },
+      {
+        "url": "assets/archive/events-050.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 50"
+      },
+      {
+        "url": "assets/gallery-campus-life.webp",
+        "width": 1080,
+        "height": 810,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 51"
+      },
+      {
+        "url": "assets/archive/events-052.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 52"
+      },
+      {
+        "url": "assets/archive/events-053.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 53"
+      },
+      {
+        "url": "assets/archive/events-054.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 54"
+      },
+      {
+        "url": "assets/archive/events-055.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 55"
+      },
+      {
+        "url": "assets/archive/events-056.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 56"
+      },
+      {
+        "url": "assets/archive/events-057.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 57"
+      },
+      {
+        "url": "assets/archive/events-058.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 58"
+      },
+      {
+        "url": "assets/archive/events-059.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 59"
+      },
+      {
+        "url": "assets/archive/events-060.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 60"
+      },
+      {
+        "url": "assets/archive/events-061.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 61"
+      },
+      {
+        "url": "assets/archive/events-062.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 62"
+      },
+      {
+        "url": "assets/archive/events-063.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 63"
+      },
+      {
+        "url": "assets/archive/events-064.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 64"
+      },
+      {
+        "url": "assets/archive/events-065.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 65"
+      },
+      {
+        "url": "assets/archive/events-066.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 66"
+      },
+      {
+        "url": "assets/archive/events-067.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 67"
+      },
+      {
+        "url": "assets/archive/events-068.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "活动图集 · 示例 68"
+      }
+    ],
+    "cover": "assets/robotics-showcase.webp"
+  },
+  {
+    "kind": "activity",
+    "slug": "activity-news",
+    "title": "社团动态（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "gallery": [
+      {
+        "url": "assets/archive/news-001.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "社团动态 · 示例 01"
+      },
+      {
+        "url": "assets/archive/news-002.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "社团动态 · 示例 02"
+      },
+      {
+        "url": "assets/archive/news-003.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "社团动态 · 示例 03"
+      }
+    ],
+    "cover": "assets/archive/news-001.webp"
+  },
+  {
+    "kind": "honor",
+    "slug": "honor-may-fourth",
+    "title": "社团荣誉（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "gallery": [
+      {
+        "url": "assets/archive/society-001.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "社团荣誉 · 示例 01"
+      },
+      {
+        "url": "assets/archive/society-002.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "社团荣誉 · 示例 02"
+      },
+      {
+        "url": "assets/archive/society-003.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "社团荣誉 · 示例 03"
+      },
+      {
+        "url": "assets/may-fourth-certificate.webp",
+        "width": 1010,
+        "height": 1440,
+        "alt": "示例插图",
+        "caption": "社团荣誉 · 示例 04"
+      }
+    ],
+    "cover": "assets/archive/society-001.webp"
+  },
+  {
+    "kind": "honor",
+    "slug": "honor-awards-2026",
+    "title": "年度作品（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "gallery": [
+      {
+        "url": "assets/archive/awards-2026-001.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 01"
+      },
+      {
+        "url": "assets/archive/awards-2026-002.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 02"
+      },
+      {
+        "url": "assets/archive/awards-2026-003.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 03"
+      },
+      {
+        "url": "assets/archive/awards-2026-004.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 04"
+      },
+      {
+        "url": "assets/archive/awards-2026-005.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 05"
+      },
+      {
+        "url": "assets/archive/awards-2026-006.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 06"
+      },
+      {
+        "url": "assets/archive/awards-2026-007.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 07"
+      },
+      {
+        "url": "assets/archive/awards-2026-008.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 08"
+      },
+      {
+        "url": "assets/archive/awards-2026-009.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 09"
+      },
+      {
+        "url": "assets/archive/awards-2026-010.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 10"
+      },
+      {
+        "url": "assets/archive/awards-2026-011.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 11"
+      },
+      {
+        "url": "assets/archive/awards-2026-012.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 12"
+      },
+      {
+        "url": "assets/archive/awards-2026-013.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 13"
+      },
+      {
+        "url": "assets/archive/awards-2026-014.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 14"
+      },
+      {
+        "url": "assets/archive/awards-2026-015.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 15"
+      },
+      {
+        "url": "assets/archive/awards-2026-016.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 16"
+      },
+      {
+        "url": "assets/archive/awards-2026-017.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "年度作品 · 示例 17"
+      }
+    ],
+    "cover": "assets/archive/awards-2026-001.webp"
+  },
+  {
+    "kind": "honor",
+    "slug": "honor-awards-history",
+    "title": "历年成果（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "gallery": [
+      {
+        "url": "assets/archive/awards-history-001.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 01"
+      },
+      {
+        "url": "assets/archive/awards-history-002.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 02"
+      },
+      {
+        "url": "assets/archive/awards-history-003.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 03"
+      },
+      {
+        "url": "assets/archive/awards-history-004.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 04"
+      },
+      {
+        "url": "assets/archive/awards-history-005.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 05"
+      },
+      {
+        "url": "assets/archive/awards-history-006.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 06"
+      },
+      {
+        "url": "assets/archive/awards-history-007.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 07"
+      },
+      {
+        "url": "assets/archive/awards-history-008.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 08"
+      },
+      {
+        "url": "assets/archive/awards-history-009.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 09"
+      },
+      {
+        "url": "assets/archive/awards-history-010.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 10"
+      },
+      {
+        "url": "assets/archive/awards-history-011.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 11"
+      },
+      {
+        "url": "assets/archive/awards-history-012.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 12"
+      },
+      {
+        "url": "assets/archive/awards-history-013.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 13"
+      },
+      {
+        "url": "assets/archive/awards-history-014.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 14"
+      },
+      {
+        "url": "assets/archive/awards-history-015.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 15"
+      },
+      {
+        "url": "assets/archive/awards-history-016.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 16"
+      },
+      {
+        "url": "assets/archive/awards-history-017.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 17"
+      },
+      {
+        "url": "assets/archive/awards-history-018.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 18"
+      },
+      {
+        "url": "assets/archive/awards-history-019.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 19"
+      },
+      {
+        "url": "assets/archive/awards-history-020.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 20"
+      },
+      {
+        "url": "assets/archive/awards-history-021.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 21"
+      },
+      {
+        "url": "assets/archive/awards-history-022.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 22"
+      },
+      {
+        "url": "assets/archive/awards-history-023.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 23"
+      },
+      {
+        "url": "assets/archive/awards-history-024.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 24"
+      },
+      {
+        "url": "assets/archive/awards-history-025.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 25"
+      },
+      {
+        "url": "assets/archive/awards-history-026.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 26"
+      },
+      {
+        "url": "assets/archive/awards-history-027.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 27"
+      },
+      {
+        "url": "assets/archive/awards-history-028.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 28"
+      },
+      {
+        "url": "assets/archive/awards-history-029.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 29"
+      },
+      {
+        "url": "assets/archive/awards-history-030.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 30"
+      },
+      {
+        "url": "assets/archive/awards-history-031.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 31"
+      },
+      {
+        "url": "assets/archive/awards-history-032.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 32"
+      },
+      {
+        "url": "assets/archive/awards-history-033.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 33"
+      },
+      {
+        "url": "assets/archive/awards-history-034.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 34"
+      },
+      {
+        "url": "assets/archive/awards-history-035.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 35"
+      },
+      {
+        "url": "assets/archive/awards-history-036.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 36"
+      },
+      {
+        "url": "assets/archive/awards-history-037.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 37"
+      },
+      {
+        "url": "assets/archive/awards-history-038.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 38"
+      },
+      {
+        "url": "assets/archive/awards-history-039.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 39"
+      },
+      {
+        "url": "assets/archive/awards-history-040.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 40"
+      },
+      {
+        "url": "assets/archive/awards-history-041.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 41"
+      },
+      {
+        "url": "assets/archive/awards-history-042.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 42"
+      },
+      {
+        "url": "assets/archive/awards-history-043.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 43"
+      },
+      {
+        "url": "assets/archive/awards-history-044.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 44"
+      },
+      {
+        "url": "assets/archive/awards-history-045.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 45"
+      },
+      {
+        "url": "assets/archive/awards-history-046.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 46"
+      },
+      {
+        "url": "assets/archive/awards-history-047.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "历年成果 · 示例 47"
+      }
+    ],
+    "cover": "assets/archive/awards-history-001.webp"
+  },
+  {
+    "kind": "honor",
+    "slug": "honor-wall",
+    "title": "成果展示（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "gallery": [
+      {
+        "url": "assets/archive/wall-honors-001.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "成果展示 · 示例 01"
+      },
+      {
+        "url": "assets/archive/wall-honors-002.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "成果展示 · 示例 02"
+      }
+    ],
+    "cover": "assets/archive/wall-honors-001.webp"
+  },
+  {
+    "kind": "honor",
+    "slug": "research-detail",
+    "title": "研究与实践（示例）",
+    "body": "本条内容用于演示栏目浏览和管理功能。",
+    "gallery": [
+      {
+        "url": "assets/archive/software-001.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 01"
+      },
+      {
+        "url": "assets/archive/software-002.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 02"
+      },
+      {
+        "url": "assets/archive/software-003.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 03"
+      },
+      {
+        "url": "assets/archive/software-004.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 04"
+      },
+      {
+        "url": "assets/archive/software-005.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 05"
+      },
+      {
+        "url": "assets/archive/software-006.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 06"
+      },
+      {
+        "url": "assets/archive/software-007.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 07"
+      },
+      {
+        "url": "assets/archive/software-008.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 08"
+      },
+      {
+        "url": "assets/archive/software-009.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 09"
+      },
+      {
+        "url": "assets/archive/software-010.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 10"
+      },
+      {
+        "url": "assets/archive/software-011.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 11"
+      },
+      {
+        "url": "assets/archive/software-012.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 12"
+      },
+      {
+        "url": "assets/archive/software-013.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 13"
+      },
+      {
+        "url": "assets/archive/software-014.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 14"
+      },
+      {
+        "url": "assets/archive/software-015.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 15"
+      },
+      {
+        "url": "assets/archive/software-016.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 16"
+      },
+      {
+        "url": "assets/archive/software-017.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 17"
+      },
+      {
+        "url": "assets/archive/software-018.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 18"
+      },
+      {
+        "url": "assets/archive/software-019.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 19"
+      },
+      {
+        "url": "assets/archive/software-020.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 20"
+      },
+      {
+        "url": "assets/archive/software-021.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 21"
+      },
+      {
+        "url": "assets/archive/software-022.webp",
+        "width": 800,
+        "height": 540,
+        "alt": "示例插图",
+        "caption": "研究与实践 · 示例 22"
+      }
+    ],
+    "cover": "assets/archive/software-001.webp"
+  }
+]

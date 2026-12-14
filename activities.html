@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5fafe">
+  <title>活动回顾 · 自由编程协会</title>
+  <link rel="icon" href="assets/association-logo-144.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
+  <link rel="stylesheet" href="xiaoyou.css">
+  <script type="module" src="xiaoyou.js"></script>
+</head>
+<body class="archive-page directory-page activities-page">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header site-header-nav">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/association-logo-144.png" width="48" height="48" alt="">
+        <span><strong>自由编程协会</strong><small>示例高校</small></span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="index.html">首页</a>
+        <a href="about.html">协会概况</a>
+        <a href="activities.html" aria-current="page">协会活动</a>
+        <a href="competitions.html">竞赛中心</a>
+        <a href="about.html#projects">项目实践</a>
+        <a href="red-culture.html">党建活动</a>
+        <a href="honors.html">荣誉成果</a>
+      </nav>
+      <nav class="header-actions" aria-label="会员入口">
+        <a class="button button-outline header-portal" href="member.html#forum">会员社区</a>
+        <a class="button button-outline header-portal" href="member.html">个人中心</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="archive" tabindex="-1">
+    <section class="hero archive-hero" id="home" tabindex="-1" aria-labelledby="page-title">
+      <div class="shell archive-hero-copy" data-reveal>
+        <h1 id="page-title">活动回顾</h1>
+        <p class="hero-description">走进机房、微讲堂和项目展示现场。</p>
+      </div>
+      <div class="hero-image archive-hero-photo photo-frame">
+        <img src="assets/carousel/home-signal-atlas.webp" width="1080" height="722" alt="采用报纸版式的 Signal Atlas 图文设计" fetchpriority="high" decoding="async">
+      </div>
+    </section>
+
+    <section class="section archive-section" id="activities-detail" tabindex="-1" aria-labelledby="activities-detail-title">
+      <div class="shell">
+        <div class="section-heading" data-reveal><h2 id="activities-detail-title">活动记录</h2></div>
+        <div class="archive-filters" aria-label="筛选活动" role="group" hidden></div>
+        <!-- SITE_ACTIVITIES -->
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div>
+        <strong>自由编程协会</strong>
+        <p>示例高校 · 计算机学院</p>
+      </div>
+      <div class="footer-links"><a href="index.html">返回首页</a><a href="member.html">个人中心</a><a href="#home">返回顶部</a></div>
+    </div>
+  </footer>
+
+  <dialog class="photo-dialog" aria-labelledby="photo-title" aria-describedby="photo-note">
+    <div class="photo-dialog-inner">
+      <div class="photo-dialog-header">
+        <h2 id="photo-title"></h2>
+        <div class="photo-dialog-navigation" role="group" aria-label="切换图集照片" hidden>
+          <button class="photo-dialog-previous" type="button" aria-label="上一张"></button>
+          <span class="photo-dialog-count" role="status"></span>
+          <button class="photo-dialog-next" type="button" aria-label="下一张"></button>
+        </div>
+        <div class="photo-dialog-actions">
+          <a class="dialog-original" target="_blank" rel="noopener">打开原图</a>
+          <form method="dialog">
+            <button class="photo-dialog-close" type="submit" autofocus>关闭</button>
+          </form>
+        </div>
+      </div>
+      <div class="photo-dialog-stage">
+        <div class="photo-frame">
+          <img class="dialog-photo" alt="">
+        </div>
+      </div>
+      <p id="photo-note" hidden></p>
+    </div>
+  </dialog>
+</body>
+</html>

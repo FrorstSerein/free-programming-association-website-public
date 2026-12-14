@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#040508">
+  <title>会员登录 · 自由编程协会</title>
+  <link rel="icon" href="assets/association-logo-144.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
+  <script type="module" src="site-build/community.js"></script>
+</head>
+<body class="login-page" data-page="login">
+  <div class="login-stage" id="login-background" aria-hidden="true">
+    <canvas class="login-stage-canvas"></canvas>
+  </div>
+  <div class="login-cursor-layer" aria-hidden="true">
+    <div class="login-cursor-glow"></div>
+  </div>
+  <header class="login-header login-shell">
+    <div class="brand">
+      <img src="assets/association-logo-144.png" width="48" height="48" alt="">
+      <span><strong>自由编程协会</strong><small>示例高校 · 计算机学院</small></span>
+    </div>
+  </header>
+  <main class="login-layout login-shell">
+    <div class="login-visual">
+      <div class="login-art-area" aria-hidden="true">
+        <span class="login-gesture-hint" hidden>长按聚拢粒子</span>
+      </div>
+      <div class="login-message">
+        <p class="login-slogan">自由探索，编程筑梦</p>
+        <p class="login-founded">成立于 2019 年 4 月 1 日</p>
+      </div>
+    </div>
+    <section class="login-panel" aria-labelledby="account-title">
+      <p class="login-occasion" data-occasion hidden></p>
+      <div class="account-heading">
+        <h1 id="account-title">会员登录</h1>
+        <span id="account-step" hidden></span>
+      </div>
+      <nav class="account-modes" aria-label="账号操作">
+        <a href="/login.html" aria-current="page">登录</a>
+        <a href="/login.html?mode=register" data-registration-only>注册</a>
+      </nav>
+      <div class="login-panel-content">
+        <form class="account-form" id="account-form" method="post">
+          <fieldset id="account-credentials">
+            <div class="account-field">
+              <label for="username">用户名</label>
+              <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required>
+              <p class="account-hint" id="username-hint" hidden>3–24 个字符，可用中文、字母、数字、下划线和连字符。</p>
+            </div>
+            <div class="account-field">
+              <label for="password">密码</label>
+              <div class="account-password">
+                <input id="password" type="password" name="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" maxlength="128" required>
+                <button type="button" class="account-password-toggle" aria-controls="password" hidden>显示密码</button>
+              </div>
+              <p class="account-hint" id="password-hint" hidden>至少 8 位。</p>
+            </div>
+            <div class="account-field" id="confirm-field" hidden>
+              <label for="confirm-password">确认密码</label>
+              <div class="account-password">
+                <input id="confirm-password" type="password" name="confirmPassword" autocomplete="new-password" autocapitalize="none" spellcheck="false" placeholder="请再次输入密码" maxlength="128" disabled required>
+                <button type="button" class="account-password-toggle" aria-controls="confirm-password">显示密码</button>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset id="account-verification" hidden disabled>
+            <div class="account-field">
+              <div class="account-heading">
+                <label for="contact">电子邮箱</label>
+                <button type="button" id="edit-credentials" class="account-back" aria-controls="account-credentials" hidden>
+                  <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 4l-6 6 6 6M3 10h14"/>
+                  </svg>
+                  返回上一步
+                </button>
+              </div>
+              <input id="contact" name="contact" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="请输入邮箱地址" required>
+            </div>
+            <div class="account-field">
+              <label for="verification-code">邮箱验证码</label>
+              <div class="account-code">
+                <input id="verification-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位数字" pattern="[0-9]{6}" maxlength="6" required>
+                <button type="button" id="send-code">发送验证码</button>
+              </div>
+              <p class="account-hint" id="delivery-hint" role="status"></p>
+            </div>
+          </fieldset>
+          <p class="form-status" id="account-status" role="status" hidden></p>
+          <button class="button account-submit" type="submit">登录</button>
+        </form>
+        <p class="login-note" data-demo-note>本地演示账号无需学号或学校账号。</p>
+        <noscript><p class="login-note">请启用 JavaScript 以登录或注册。</p></noscript>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

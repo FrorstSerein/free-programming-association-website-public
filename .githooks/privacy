@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+for python in python3 python py; do
+    if command -v "$python" >/dev/null 2>&1 && "$python" -I -B -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+        exec "$python" -I -B -X utf8 tools/privacy.py "$@"
+    fi
+done
+echo "Privacy checks require Python 3.11 or later." >&2
+exit 1

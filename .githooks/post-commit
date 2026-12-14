@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+# Git normally supplies no arguments. An explicit commit allows historical backfill.
+commit=$(git rev-parse --verify --end-of-options "${1:-HEAD}^{commit}")
+# POSIX time zones use the opposite sign for offsets east of UTC.
+hour=$(TZ=CST-8 git show -s --no-show-signature --format=%cd --date=format-local:%Y%m%d%H "$commit")
+if git tag --points-at "$commit" | grep -Eq "^$hour(-[0-9]{2,})?$"; then
+    exit 0
+fi
+
+number=$hour
+sequence=1
+while git show-ref --verify --quiet "refs/tags/$number"; do
+    sequence=$((sequence + 1))
+    number=$(printf '%s-%02d' "$hour" "$sequence")
+done
+
+git tag -a "$number" -m "$number" "$commit"
+printf 'Git tag %s\n' "$number"
