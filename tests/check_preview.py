@@ -78,7 +78,7 @@ class Client:
         return body["entries"]
 
 
-def register(client, directory, credentials, **headers):
+def register(client, directory, credentials, *, approve=True, **headers):
     details = {"username": credentials["username"], "contact": credentials["username"] + "@example.test"}
     _, sent = client.request("/api/register", 200, {**details, "action": "send-code"}, **headers)
     if "demoCode" in sent:
@@ -86,9 +86,26 @@ def register(client, directory, credentials, **headers):
         code = sent["demoCode"]
     else:
         code = (directory / "test-inbox.txt").read_text(encoding="ascii")
-    return client.request("/api/register", 201, {
+    response = client.request("/api/register", 201, {
         **credentials, **details, "confirmPassword": credentials["password"], "code": code,
     }, **headers)
+    assert response[1]["user"]["pending"] is True
+    if approve:
+        # The shared member fixtures exercise the full site after admission.
+        from account_admin import change
+        uid = response[1]["user"]["id"]
+        with database(directory / "association.sqlite3") as db:
+            db.execute("BEGIN IMMEDIATE")
+            revision = db.execute("SELECT revision FROM account_access WHERE user_id=?", (uid,)).fetchone()[0]
+            change(db, uid, {"revision": revision, "action": "approve"})
+    return response
+
+
+def same_image(received, original):
+    from PIL import Image
+    with Image.open(BytesIO(received)) as clean, Image.open(BytesIO(original)) as source:
+        return (clean.size == source.size and clean.format == source.format
+                and clean.convert("RGBA").tobytes() == source.convert("RGBA").tobytes())
 
 
 def upload(name, data):
@@ -204,7 +221,7 @@ def check_site_content(administrator, member, anonymous, photo):
     assert b"&lt;script&gt;alert(1)&lt;/script&gt;" in home and b"<script>alert(1)</script>" not in home
     anonymous.request(image, 401)
     headers, fetched = member.request(image, 200)
-    assert fetched == photo and headers["Content-Type"] == "image/webp" and headers["Cache-Control"] == "no-store"
+    assert same_image(fetched, photo) and headers["Content-Type"] == "image/webp" and headers["Cache-Control"] == "no-store"
     _, updated = administrator.request(f"{endpoint}/{activity_id}", 200, {"action": "delete-image", "image_id": 0})
     assert updated["record"]["images"] == []
     member.request(image, 404)
@@ -286,7 +303,7 @@ def check_multiple_attachments(administrator, member, reader, anonymous, post, r
     assert [image["url"] for image in updated["record"]["images"]] == site_images[1:2]
     _, html = member.request("/honors.html", 200)
     assert all((f'href="{url}"'.encode() in html) == (index == 1) for index, url in enumerate(site_images))
-    assert member.request(site_images[1], 200)[1] == second_photo
+    assert same_image(member.request(site_images[1], 200)[1], second_photo)
 
     batch_post = {**post, "title": "多图帖子", "body": "", "attachment": None, "attachments": pictures}
     for bad in ({**batch_post, "attachments": [None]}, {**batch_post, "attachment": pictures[0]},
@@ -303,7 +320,7 @@ def check_multiple_attachments(administrator, member, reader, anonymous, post, r
     assert [(image["id"], image["name"], image["url"]) for image in tile["images"]] == list(zip(
         range(3), (picture["name"] for picture in pictures), urls,
     ))
-    assert reader.request(urls[1], 200)[1] == second_photo
+    assert same_image(reader.request(urls[1], 200)[1], second_photo)
     anonymous.request(urls[1], 401)
     image_search = "/api/entries?kind=post&q=SECOND.webp"
     assert [row["id"] for row in reader.request(image_search, 200)[1]["entries"]] == [post_id]
@@ -316,7 +333,7 @@ def check_multiple_attachments(administrator, member, reader, anonymous, post, r
     assert reader.request(image_search, 200)[1]["entries"] == []
     assert member.request(image_search + "&scope=mine", 200)[1]["entries"][0]["id"] == post_id
     reader.request(urls[1], 404)
-    assert member.request(urls[1], 200)[1] == second_photo
+    assert same_image(member.request(urls[1], 200)[1], second_photo)
     administrator.request(moderation, 200, {"action": "restore"})
 
     contents = {"课程.txt": b"lesson", "读取.md": b"read", "父/甲/嵌套/项目.bin": b"project", "父/乙/作业.txt": b"homework"}
@@ -571,7 +588,7 @@ def check_preview(directory, server=serve):
         reader.request("/api/entries?kind=resource&scope=projects", 400)
         photo_path, resource_path = f"/api/attachments/{post_id}", f"/api/attachments/{resource_id}"
         headers, image = reader.request(photo_path, 200)
-        assert image == photo and headers["Content-Type"] == "image/webp"
+        assert same_image(image, photo) and headers["Content-Type"] == "image/webp"
         headers, material = reader.request(resource_path, 200)
         assert material == b"study material" and headers["Content-Disposition"].startswith("attachment;")
         folder_path = f"/api/attachments/{folder_id}"
@@ -674,9 +691,9 @@ def check_preview(directory, server=serve):
         assert restored["title"] == "历史场次" and restored["year"] == 2025 and not restored["accepting"]
         member.request("/api/login", 200, credentials)
         assert member.entries(scope="featured")[0]["id"] == post_id
-        assert reader.request(batch_images[1], 200)[1] == second_photo
+        assert same_image(reader.request(batch_images[1], 200)[1], second_photo)
         assert reader.request(bundle_url, 200)[1] == package
-        assert reader.request(site_images[1], 200)[1] == second_photo
+        assert same_image(reader.request(site_images[1], 200)[1], second_photo)
         for url in (site_images[0], site_images[2]):
             reader.request(url, 404)
         administrator.request(site_route, 200, {"action": "delete"})

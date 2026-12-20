@@ -12,6 +12,7 @@ from zipfile import ZIP_STORED, ZipFile
 
 from request_errors import RequestError
 import secure_db
+import upload_guard
 
 
 IMAGE_LIMIT = 4 * 1024 * 1024
@@ -88,6 +89,8 @@ def image_matches(suffix, data):
 def read_package(files, *, bundle=False):
     if not isinstance(files, list) or not files:
         raise RequestError(400, "请先选择要上传的文件或文件夹。")
+    if len(files) > upload_guard.MAX_FILES:
+        raise RequestError(400, "每个资料包最多包含 512 个文件。")
     root = None
     paths = {}
     archive = BytesIO()
@@ -97,7 +100,7 @@ def read_package(files, *, bundle=False):
             if not isinstance(item, dict) or not isinstance(item.get("path"), str):
                 raise RequestError(400, "无法读取文件夹内的路径。")
             path = item["path"]
-            parts = path.split("/")
+            parts = upload_guard.safe_path(path)
             if ((not bundle and len(parts) < 2) or len(parts[0]) > (160 if len(parts) == 1 else 156) or
                     any(not part or part.endswith((".", " ")) for part in parts) or
                     any(char in '<>:"\\|?*' or unicode_category(char) in {"Cc", "Cs"} for char in path)):
@@ -127,7 +130,7 @@ def read_package(files, *, bundle=False):
                 raise RequestError(400, "文件夹内有重复或冲突的路径。")
             directory[key] = (parts[-1], None)
 
-            data = file_bytes(item.get("data"))
+            data = upload_guard.resource(path, file_bytes(item.get("data")), FILE_LIMIT)
             if bundle and len(parts) == 1 and not data:
                 raise RequestError(400, "单独上传的资料文件不能为空。")
             # A stored ZIP entry adds two headers and two copies of its path.
@@ -169,10 +172,14 @@ def read_attachment(value, kind):
     if not data or len(data) > limit:
         raise RequestError(400, f"文件不能为空，大小上限为 {limit // (1024 * 1024)} MB。")
     media_type = None
+    upload_guard.safe_path(filename)
     if kind == "post":
         if not image_matches(suffix, bytes(data[:12])):
             raise RequestError(400, "图片内容与文件格式不符。")
         media_type = IMAGE_TYPES[suffix]
+        data = upload_guard.image_bytes(suffix, data, limit)
+    else:
+        data = upload_guard.resource(filename, data, limit)
     return filename, media_type, data
 
 
@@ -182,6 +189,8 @@ def read_images(value):
     raw = value["attachments"]
     if not isinstance(raw, list) or value.get("attachment") is not None:
         raise RequestError(400, "图片列表格式无效。")
+    if len(raw) > 32:
+        raise RequestError(400, "单次最多上传 32 张图片。")
     images = []
     total = 0
     for item in raw:
@@ -239,6 +248,8 @@ def open_download(path, session_user, match):
         user = session_user(db)
         if not user:
             raise RequestError(401, "请先登录。")
+        if not site and user.get("pending"):
+            raise RequestError(403, "入会审核通过后可以下载会员附件。")
         row = db.execute(f"""SELECT a.rowid AS rid, a.filename, a.media_type, length(a.attachment) AS size
                              {fields} FROM {source}""", (item, position) if position else (item,)).fetchone()
         if not row or not row["size"] or (not site and row["hidden"] and

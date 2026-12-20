@@ -12,6 +12,8 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import site_content
+import secure_db
+import security_controls
 import key_vault
 from service_secrets import read_secret
 
@@ -235,17 +237,34 @@ def status(keys=None, *, directory=None):
     return {"online": bool(available), "providers": available, "exhausted": exhausted}
 
 
+_CREDENTIAL = re.compile(
+    r"(?i)(?:\b(?:sk-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]{12,}|bearer\s+\S{8,}|"
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|"
+    r"(?:密码|验证码|密钥|password|passwd|api[ _-]?key|token|secret)[\"']?\s*(?:是|为|[:=：])\s*\S+)"
+)
+_IDENTIFIERS = re.compile(
+    r"(?i)(?:[a-z0-9_.%+-]+@[a-z0-9.-]+\.[a-z]{2,}|(?<!\d)(?:\+?86[- ]?)?1[3-9]\d[- ]?\d{4}[- ]?\d{4}(?!\d)|"
+    r"(?<!\d)\d{17}[0-9x](?!\d)|(?:学号|身份证号?|手机号|姓名|微信号|QQ号?)\s*(?:是|为|[:：=])?\s*[\w.-]{2,32})"
+)
+
+
+def redact(text):
+    return _IDENTIFIERS.sub("[已隐藏]", _CREDENTIAL.sub("[敏感内容]", text))
+
+
 def payload(turn, route):
     provider = PROVIDERS[route]
     prompt = SYSTEM
     if turn.programming and turn.needs_reasoning:
         prompt += "讲清楚算法思路、边界条件和复杂度。需要代码时给出简短、可运行的例子。"
     if turn.facts:
-        prompt += "\n官网参考资料（JSON）\n" + json.dumps({"content": turn.facts}, ensure_ascii=False)
+        prompt += "\n官网参考资料（JSON）\n" + json.dumps({"content": redact(turn.facts)}, ensure_ascii=False)
     messages = [{"role": "system", "content": prompt}]
     for question, answer in turn.history:
-        messages.extend([{"role": "user", "content": question}, {"role": "assistant", "content": answer}])
-    messages.append({"role": "user", "content": turn.question})
+        if not (_CREDENTIAL.search(question) or _CREDENTIAL.search(answer)):
+            messages.extend([{"role": "user", "content": redact(question)},
+                             {"role": "assistant", "content": redact(answer)}])
+    messages.append({"role": "user", "content": redact(turn.question)})
     body = {"model": provider.model, "messages": messages, "stream": False}
     if route == "qwen":
         body.update(enable_thinking=False, max_tokens=2048 if turn.needs_reasoning else 600)
@@ -427,7 +446,10 @@ def http_reason(error):
                 504: "timeout"}.get(error.code, "unavailable")
 
 
-def _generate(turn, user_id, directory, streaming):
+def _generate(turn, user_id, directory, streaming, offline=False):
+    if offline or _CREDENTIAL.search(turn.question):
+        return {"route": turn.preferred, "model": None, "text": turn.local, "link": turn.link,
+                "source": "offline" if offline else "fallback", "reason": "offline" if offline else "sensitive"}
     try:
         keys = configured_keys(directory)
     except key_vault.Locked:
@@ -456,6 +478,14 @@ def _generate(turn, user_id, directory, streaming):
                 return {**result, "reason": "timeout"}
             if not admitted(user_id):
                 return {**result, "reason": "busy"}
+            if directory is None:
+                return {**result, "reason": "locked"}
+            try:
+                with closing(secure_db.connect(directory / "association.sqlite3")) as usage:
+                    if not security_controls.reserve_model_call(usage, user_id):
+                        return {**result, "reason": "daily", "online": False}
+            except (ValueError, OSError, key_vault.Locked, secure_db.sqlite3.Error):
+                return {**result, "reason": "unavailable"}
             result["route"] = route
             try:
                 if streaming:
@@ -491,9 +521,9 @@ def _generate(turn, user_id, directory, streaming):
         _slots.release()
 
 
-def events(turn, user_id, directory, *, streaming=True):
+def events(turn, user_id, directory, *, streaming=True, offline=False):
     sent = False
-    with closing(_generate(turn, user_id, directory, streaming)) as upstream:
+    with closing(_generate(turn, user_id, directory, streaming, offline)) as upstream:
         while True:
             try:
                 event = next(upstream)
@@ -517,12 +547,12 @@ def events(turn, user_id, directory, *, streaming=True):
     yield "done", {}
 
 
-def answer(turn, user_id, directory=None):
-    return next(events(turn, user_id, directory, streaming=False))[1]
+def answer(turn, user_id, directory=None, *, offline=False):
+    return next(events(turn, user_id, directory, streaming=False, offline=offline))[1]
 
 
-def event_stream(turn, user_id, directory):
-    with closing(events(turn, user_id, directory)) as stream:
+def event_stream(turn, user_id, directory, *, offline=False):
+    with closing(events(turn, user_id, directory, offline=offline)) as stream:
         for kind, payload_data in stream:
             content = json.dumps(payload_data, ensure_ascii=False, separators=(",", ":"))
             yield f"event: {kind}\ndata: {content}\n\n".encode()

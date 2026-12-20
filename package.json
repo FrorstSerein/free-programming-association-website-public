@@ -7,11 +7,11 @@
     "check:build": "node tools/build.mjs --check"
   },
   "dependencies": {
-    "vue": "3.5.26"
+    "vue": "3.5.48"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "6.0.3",
-    "esbuild": "0.27.7",
-    "vite": "7.3.1"
+    "esbuild": "0.28.2",
+    "vite": "7.3.8"
   }
 }

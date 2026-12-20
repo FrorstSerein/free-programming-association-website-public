@@ -23,6 +23,7 @@ from request_errors import RequestError
 import practice
 import registration
 import secure_db
+import security_controls as security
 from secure_db import sqlite3
 from key_vault import Locked
 import site_content
@@ -138,6 +139,7 @@ def initialize(path):
         secure_db.upgrade_fields(db, "users", "username", "member")
         db.commit()
         account_admin.initialize(db)
+        security.initialize(db)
         registration.initialize(db)
         site_content.initialize(db, SITE / "site-content-seed.json")
         practice.initialize(db)
@@ -212,6 +214,9 @@ def provision_admins(path, password):
             INSERT OR REPLACE INTO account_access (user_id)
             SELECT id FROM users WHERE username IN ({','.join('member_tag(?)' for _ in usernames)})
         """, usernames)
+        db.execute("DELETE FROM pending_members WHERE user_id IN (SELECT id FROM users WHERE role='admin')")
+        db.executemany("DELETE FROM login_failures WHERE subject=member_tag(?)", [(name,) for name in usernames])
+        security.log(db, "管理账号批量配置")
 
 
 def token_key(token):
@@ -329,7 +334,7 @@ class SiteRequest:
             return attachments.BINARY_LIMIT
         if self.path.startswith("/api/training/"):
             return 4096
-        if self.path in {"/api/register", "/api/session/heartbeat"} or self.path.startswith("/api/admin/accounts/"):
+        if self.path in {"/api/register", "/api/login", "/api/logout", "/api/session/heartbeat"} or self.path.startswith("/api/admin/accounts/"):
             return 8192
         return xiaoyou.MAX_BODY if self.path == "/api/guide/chat" else REQUEST_LIMIT
 
@@ -367,11 +372,14 @@ class SiteRequest:
     def redirect(location):
         return response(303, Location=location)
 
-    def serve_file(self, path, content_type, is_public=False, db=None, *, is_admin=False, return_page=None, signed_in=False):
+    def serve_file(self, path, content_type, is_public=False, db=None, *, is_admin=False, return_page=None,
+                   signed_in=False, pending=False):
         file = SITE / path.lstrip("/")
         if not file.is_file() or not file.resolve().is_relative_to(SITE):
             raise RequestError(404, "没有找到这个页面或文件。")
         data = file.read_bytes()
+        if pending and path == "/index.html":
+            data = account_admin.restricted_home(data)
         headers = {}
         if path.endswith(".html"):
             # Only rewrite our template, never HTML generated from member content.
@@ -421,12 +429,18 @@ class SiteRequest:
             return None
         now = int(time.time())
         user = db.execute("""
-            SELECT users.id, member_name(username_box) AS username, role
+            SELECT users.id, member_name(username_box) AS username, role,
+                   EXISTS(SELECT 1 FROM pending_members p WHERE p.user_id=users.id) AS pending
             FROM sessions JOIN users ON users.id = sessions.user_id
             JOIN account_access a ON a.user_id = users.id
             WHERE token = ? AND expires_at > ? AND a.blocked = 0 AND a.restricted_until <= ?
         """, (token_key(token), now, now)).fetchone()
-        return dict(user) if user else None
+        if not user:
+            return None
+        result = dict(user)
+        if result.pop("pending"):
+            result["pending"] = True
+        return result
 
     def revoke_session(self, db):
         token = self.cookie_token()
@@ -468,7 +482,10 @@ class SiteRequest:
 
     def account(self, db, path, value):
         if path == "/api/logout":
+            current = self.session_user(db)
             self.revoke_session(db)
+            if current:
+                security.log(db, "退出登录", current["id"])
             cookie = self.session_cookie("", 0)
             return 200, {"user": None}, {"Set-Cookie": cookie}
         if path == "/api/register" and not self.config.can_register:
@@ -488,14 +505,21 @@ class SiteRequest:
         password = value.get("password")
         validate_account(username, password)
         if path == "/api/register":
+            if len(password) < 15:
+                raise RequestError(400, "新账号密码至少需要 15 个字符。")
             if value.get("confirmPassword") != password:
                 raise RequestError(400, "两次输入的密码不一致。")
             self.config.verification.consume(db, username, value)
             user = insert_user(db, username, password, "member")
+            db.execute("INSERT INTO pending_members VALUES (?)", (user["id"],))
+            user["pending"] = True
+            security.log(db, "注册待审核", user["id"])
             status = 201
         else:
+            security.allow_login(db, username)
             row = db.execute("SELECT * FROM users WHERE username = member_tag(?)", (username,)).fetchone()
             if not verify_password(row, password):
+                security.failed_login(db, username, row)
                 raise RequestError(401, "用户名或密码不正确。")
             if len(row["password"]) == 32:
                 salt = secrets.token_bytes(16)
@@ -511,9 +535,13 @@ class SiteRequest:
                 if not verify_password(current, password):
                     raise RequestError(401, "用户名或密码不正确。")
             account_admin.check_login(db, current["id"])
+            db.execute("DELETE FROM login_failures WHERE subject=member_tag(?)", (username,))
+            security.log(db, "登录成功", current["id"])
             if len(current["password"]) == len(row["password"]) == 32:
                 db.execute("UPDATE users SET salt=?, password=? WHERE id=?", (salt, upgraded, current["id"]))
             user = {key: current[key] for key in ("id", "username", "role")}
+            if db.execute("SELECT 1 FROM pending_members WHERE user_id=?", (user["id"],)).fetchone():
+                user["pending"] = True
             status = 200
         return status, {"user": user}, {"Set-Cookie": self.make_session(db, user)}
 
@@ -563,7 +591,10 @@ class SiteRequest:
                     return self.redirect("/login.html?next=" + path[1:])
                 if path == "/admin.html":
                     self.require_admin(user)
-                return self.serve_file(path, "text/html; charset=utf-8", db=db, is_admin=user["role"] == "admin")
+                if user.get("pending") and path in {"/member.html", "/featured.html"}:
+                    return self.redirect("/index.html#members")
+                return self.serve_file(path, "text/html; charset=utf-8", db=db, is_admin=user["role"] == "admin",
+                                       pending=user.get("pending", False))
             elif path_is_asset:
                 if not user:
                     raise RequestError(401, "请登录后查看原图。")
@@ -582,6 +613,8 @@ class SiteRequest:
             raise RequestError(401, "请先登录。")
         if path.startswith("/api/admin/"):
             self.require_admin(user)
+        if path == "/api/admin/security-events":
+            return json_response(200, security.recent(db))
         if path == "/api/admin/accounts":
             if "page" in query:
                 return json_response(200, admin_pages.accounts(db, user["id"], query))
@@ -591,8 +624,11 @@ class SiteRequest:
         if path == "/api/admin/training":
             return json_response(200, {**training.roster(db), "configured": vjudge_import.configured()})
         if path in {"/api/entries", "/api/admin/entries"}:
+            account_admin.require_membership(user)
             return json_response(200, entries.list_entries(db, path, query, user))
         if path == "/api/guide/status":
+            if user.get("pending"):
+                return json_response(200, {"online": False, "providers": [], "exhausted": []})
             return json_response(200, xiaoyou.status(directory=self.config.db_path.parent))
         if path == "/api/guide/competitions":
             active = [
@@ -623,6 +659,10 @@ class SiteRequest:
                 user = self.session_user(db)
                 if not user:
                     raise RequestError(401, "请先登录。")
+                offline = value.pop("offline", False)
+                if not isinstance(offline, bool):
+                    raise RequestError(400, "请选择有效的问答模式。")
+                offline = offline or bool(user.get("pending"))
                 turn = xiaoyou.prepare(value, db)
             # Release the SQLite connection before waiting on an inference provider.
             if "text/event-stream" in self.headers.get("Accept", "").lower():
@@ -630,8 +670,8 @@ class SiteRequest:
                 del headers["Content-Length"]
                 headers["Cache-Control"] = "no-store, no-transform"
                 headers["X-Accel-Buffering"] = "no"
-                return SiteResponse(200, b"", headers, xiaoyou.event_stream(turn, user["id"], self.config.db_path.parent))
-            return json_response(200, xiaoyou.answer(turn, user["id"], self.config.db_path.parent))
+                return SiteResponse(200, b"", headers, xiaoyou.event_stream(turn, user["id"], self.config.db_path.parent, offline=offline))
+            return json_response(200, xiaoyou.answer(turn, user["id"], self.config.db_path.parent, offline=offline))
         with database(self.config.db_path) as db:
             if path == "/api/session/heartbeat":
                 return json_response(200, self.heartbeat(db, value))
@@ -665,6 +705,7 @@ class SiteRequest:
                             raise RequestError(409, "同一请求编号不能用于不同内容。")
                         return json_response(saved["status"], json.loads(saved["result"]), **{"Idempotency-Replayed": "true"})
                 if path == "/api/entries":
+                    account_admin.require_membership(user)
                     status, payload = 201, entries.publish(db, value, user)
                 elif path == "/api/training/practice":
                     status, payload = 200, practice.exercise(db, user["id"], value)
@@ -672,6 +713,7 @@ class SiteRequest:
                     status, payload = 200, training.notification(db, user["id"], value)
                 elif path.startswith("/api/admin/"):
                     status, payload = self.post_admin(db, path, value, user)
+                    security.admin_write(db, user["id"], path, value, payload)
                 else:
                     raise RequestError(404, "没有找到这个接口。")
                 if request_id is not None:

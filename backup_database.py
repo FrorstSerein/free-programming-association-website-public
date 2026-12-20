@@ -69,6 +69,16 @@ def restore(archive, destination, *, recovery=None, phrase=None):
             raise Locked("密钥不匹配或备份文件已改变。")
         with closing(secure_db.connect(copy, root=root)) as db:
             secure_db.verify(db)
+            # Invalidate transient authorizations only in the verified working copy.
+            # Older snapshots may predate verification codes and write receipts.
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"users", "sessions"} <= tables:
+                raise Locked("备份缺少账号或会话表。")
+            with db:
+                for table in ("sessions", "registration_codes", "write_receipts"):
+                    if table in tables:
+                        db.execute(f"DELETE FROM {table}")
+            secure_db.verify(db)
         if recovery is not None:
             secure_db.save_root(folder / DATABASE, root)
         copy.rename(folder / DATABASE)
@@ -89,6 +99,7 @@ if __name__ == "__main__":
         else:
             restore(args.source, args.destination, recovery=args.recovery,
                     phrase=getpass("恢复口令 ") if args.recovery else None)
+            print("旧会话、验证码和临时写入记录已清除，请重新登录。")
         print("已校验加密数据库，输出目录为", args.destination)
     except FileExistsError:
         parser.error("输出目录已经存在，请选择新目录。")

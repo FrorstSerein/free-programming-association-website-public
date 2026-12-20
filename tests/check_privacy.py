@@ -64,7 +64,7 @@ class PrivacyChecks(unittest.TestCase):
         self.git("commit", "-qm", "test", rejected=True)
 
     def test_major_version_needs_chinese_notes(self):
-        for prefix in ("【重大优化】", "【重大重构】", "【重大更新】"):
+        for prefix in ("【重大优化】", "【重大重构】", "【重大更新】", "【重大安全重构】"):
             with self.subTest(prefix=prefix):
                 self.git("commit", "-qm", prefix + "Search", rejected=True, notice="标题".encode())
                 self.git("commit", "-qm", prefix + "改进搜索\n\n改动 分页\n影响 搜索页\n# 验证 通过",
@@ -102,6 +102,28 @@ class PrivacyChecks(unittest.TestCase):
         self.git("commit", "-qm", "clean tip")
         self.git("push", "origin", "main", rejected=True)
         self.assertEqual(self.git("ls-remote", "origin"), b"")
+
+    def test_protected_refs(self):
+        zero, oid = "0" * 40, "a" * 40
+        for public, ref, new, old in ((False, "refs/heads/main", oid, zero),
+                                      (True, "refs/heads/feature", oid, zero),
+                                      (False, "refs/heads/feature", zero, oid),
+                                      (True, "refs/tags/fixture", oid, oid)):
+            with self.assertRaises(ValueError):
+                privacy.protect_ref(public, ref, new, old)
+        # Exercise the hook in Git's own working directory and environment.
+        remote = (self.folder / "fixture.git").as_posix()
+        self.git("init", "--bare", "-q", remote)
+        self.git("remote", "add", "origin", remote)
+        self.git("commit", "-qm", "第一次")
+        self.git("push", "origin", "HEAD:refs/heads/feature")
+        self.git("commit", "--allow-empty", "-qm", "第二次")
+        self.git("push", "origin", "HEAD:refs/heads/feature")
+        self.git("push", "origin", "+HEAD~1:refs/heads/feature", rejected=True)
+        self.git("push", "origin", ":refs/heads/feature", rejected=True)
+        self.git("push", "origin", "HEAD:refs/heads/main", rejected=True)
+        self.assertTrue(self.git("ls-remote", "origin", "refs/heads/feature").startswith(
+            self.git("rev-parse", "HEAD").splitlines()[0]))
 
     def test_sensitive_patterns(self):
         for value in ("sk-" + "x" * 29, "Bearer " + "z" * 35, "-----BEGIN " + "PRIVATE KEY-----",

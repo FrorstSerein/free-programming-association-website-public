@@ -381,6 +381,13 @@ body:has(.account-dialog[open]) { overflow: hidden; }
   overscroll-behavior: contain;
 }
 .account-dialog::backdrop { background: #051f3b85; }
+.audit-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 650; color: var(--blue, #0562c9); cursor: pointer; }
+.audit-link:hover, .audit-link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.audit-events { margin: 0; padding: 0; list-style: none; max-height: 45vh; overflow: auto; }
+.audit-events li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.audit-events small { display: block; color: var(--muted); }
+.account-dialog label.audit-review { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.account-dialog .audit-review input { width: 17px; height: 17px; flex-shrink: 0; }
 .account-dialog form { display: grid; gap: 14px; }
 .account-dialog h2 { font-size: 1.4rem; }
 .account-target { color: var(--navy); font-weight: 700; overflow-wrap: anywhere; }

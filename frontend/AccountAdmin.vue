@@ -8,7 +8,7 @@ const emit = defineEmits(["deleted"]);
 const endpoint = "/api/admin/accounts";
 const statuses = { active: "正常", restricted: "限制登录", blocked: "已拉黑" };
 const roles = { member: "普通会员", admin: "管理员" };
-const titles = { restrict: "限制登录", block: "拉黑账号", restore: "恢复登录", logout: "强制下线", delete: "删除账号" };
+const titles = { approve: "通过入会审核", restrict: "限制登录", block: "拉黑账号", restore: "恢复登录", logout: "强制下线", delete: "删除账号" };
 const durations = [[1, "1 小时"], [24, "1 天"], [72, "3 天"], [168, "7 天"], [720, "30 天"]];
 const beijing = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
@@ -24,6 +24,21 @@ const status = ref("");
 const dialog = ref(null);
 const target = ref(null);
 const action = ref("");
+const audit = ref(null);
+const events = ref([]);
+const auditMessage = ref("");
+
+async function showEvents() {
+  audit.value.showModal();
+  events.value = [];
+  auditMessage.value = "正在读取…";
+  try {
+    events.value = (await api("/api/admin/security-events")).events;
+    auditMessage.value = events.value.length ? "" : "暂无安全记录";
+  } catch (reason) {
+    auditMessage.value = reason.message;
+  }
+}
 const hours = ref(24);
 const confirmation = ref("");
 const { state, refresh, turn } = adminPage(endpoint, () => ({
@@ -78,7 +93,7 @@ async function apply() {
     await refresh();
     if (kind === "delete") emit("deleted", row.id);
     const outcome = {
-      restrict: "已限制登录 " + durations.find(([n]) => n === hours.value)[1],
+      approve: "已通过入会审核", restrict: "已限制登录 " + durations.find(([n]) => n === hours.value)[1],
       block: "已拉黑", restore: "已恢复登录", logout: "已强制下线", delete: "账号及其发布内容已永久删除",
     };
     message.value = "「" + row.username + "」" + outcome[kind] + "。";
@@ -107,13 +122,14 @@ async function apply() {
       <button class="button button-outline" type="button" :disabled="busy" @click="refresh">刷新列表</button>
     </div>
   </div>
-  <p class="presence-note">每 5 秒更新在线人数。统计近 15 秒活跃的登录，同一浏览器多个标签页只算一次。</p>
+  <p class="presence-note">每 5 秒刷新，统计近 15 秒活跃的登录。同一浏览器只算一次。 <button class="audit-link" type="button" @click="showEvents">安全记录</button></p>
   <div class="accounts-filters">
     <AdminSearch ref="search" id="account-search" v-model="query" label="搜索账号" controls="account-list"
       placeholder="用户名或账号 ID" :announcement="total + ' 个账号符合条件'" />
     <label>账号角色
       <select v-model="role" aria-controls="account-list">
         <option value="">全部角色</option>
+        <option value="pending">待审核</option>
         <option v-for="(label, key) in roles" :key="key" :value="key">{{ label }}</option>
       </select>
     </label>
@@ -134,7 +150,7 @@ async function apply() {
       <tbody>
         <tr v-for="row in rows" :id="'account-row-' + row.id" :key="row.id">
           <th scope="row">{{ row.username }}<small>#{{ row.id }}{{ row.id === state.currentId ? ' · 当前账号' : '' }}</small></th>
-          <td class="account-role">{{ roles[row.role] }}</td>
+          <td class="account-role">{{ row.pending ? "待审核" : roles[row.role] }}</td>
           <td class="account-access">
             <span :class="'access-' + row.status">{{ statuses[row.status] }}</span>
             <small v-if="row.restrictedUntil">至 {{ beijing.format(row.restrictedUntil * 1000) }}（北京时间）</small>
@@ -146,6 +162,7 @@ async function apply() {
           </td>
           <td class="account-operations">
             <div v-if="row.role === 'member'" class="account-actions">
+              <button v-if="row.pending && row.status === 'active'" type="button" :disabled="busy" @click="open(row, 'approve')">通过审核</button>
               <button v-if="row.status === 'active'" type="button" :disabled="busy" @click="open(row, 'restrict')">限制登录</button>
               <button v-else type="button" :disabled="busy" @click="open(row, 'restore')">{{ row.status === "blocked" ? "解除拉黑" : "解除限制" }}</button>
               <button v-if="row.status !== 'blocked'" type="button" :disabled="busy" @click="open(row, 'block')">拉黑</button>
@@ -165,13 +182,29 @@ async function apply() {
     </div>
   </div>
 
+  <dialog ref="audit" class="account-dialog" aria-labelledby="audit-title">
+    <form method="dialog">
+      <h2 id="audit-title">最近安全记录</h2>
+      <p class="presence-note">最近 50 条 · 北京时间 · 账号与对象按编号显示</p>
+      <p v-if="auditMessage" role="status">{{ auditMessage }}</p>
+      <ol v-else class="audit-events">
+        <li v-for="(event, i) in events" :key="i">
+          <strong>{{ event.event }}</strong>
+          <span v-if="event.target"> · 对象 #{{ event.target }}</span>
+          <small>{{ beijing.format(event.at * 1000) }} · {{ event.actor ? "账号 #" + event.actor : "系统" }}</small>
+        </li>
+      </ol>
+      <button class="button button-outline" autofocus>关闭</button>
+    </form>
+  </dialog>
   <dialog ref="dialog" class="account-dialog" aria-labelledby="account-action-title" aria-describedby="account-warning"
     @cancel="busy && $event.preventDefault()">
     <form v-if="target" @submit.prevent="apply">
       <h2 id="account-action-title">{{ titles[action] }}</h2>
       <p class="account-target">{{ target.username }} <span>#{{ target.id }}</span></p>
       <div id="account-warning">
-        <p v-if="action === 'restrict'">该会员将在所有设备上退出登录，限制到期后可以重新登录。</p>
+        <p v-if="action === 'approve'">请先核对该用户名与入会申请。确认后即可查看成员名录、下载内部资料并发布内容。</p>
+        <p v-else-if="action === 'restrict'">该会员将在所有设备上退出登录，限制到期后可以重新登录。</p>
         <p v-else-if="action === 'block'">该会员将在所有设备上退出登录。管理员解除拉黑前，此账号无法登录。已有发布内容会保留。</p>
         <p v-else-if="action === 'logout'">结束该账号的所有登录会话。会员可以立即重新登录。</p>
         <p v-else-if="action === 'restore'">解除该账号的登录限制，会员可以重新登录。</p>
@@ -184,6 +217,9 @@ async function apply() {
       </label>
       <label v-if="action === 'delete'">输入完整用户名确认删除
         <input v-model="confirmation" required autocomplete="off" spellcheck="false" :disabled="busy" placeholder="请输入上方用户名">
+      </label>
+      <label v-if="action === 'delete'" class="audit-review">
+        <input type="checkbox" required> 我已核对账号和关联内容，确认永久删除
       </label>
       <div class="account-dialog-actions">
         <button class="button button-outline" type="button" :disabled="busy" @click="dialog.close()">取消</button>

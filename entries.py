@@ -4,6 +4,7 @@ import time
 
 import admin_pages
 from attachments import read_attachment, read_images
+from upload_guard import check_storage
 from image_metadata import images_by_parent
 from request_errors import RequestError
 import training
@@ -155,6 +156,7 @@ def publish(db, value, user):
         more_images = []
     if kind == "post" and not body.strip() and not attachment:
         raise RequestError(400, "请填写正文或添加一张图片。")
+    check_storage(db, user["id"], len(attachment or b"") + sum(len(img[2]) for img in more_images))
     # Keep attachment URLs unique even when the entry with the largest ID was deleted.
     entry_id = db.execute("""
         UPDATE entry_sequence SET last_id = MAX(last_id, COALESCE((SELECT MAX(id) FROM entries), 0)) + 1

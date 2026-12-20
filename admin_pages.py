@@ -68,13 +68,14 @@ def publications(db, query):
 
 def accounts(db, current_id, query):
     now = int(time.time())
-    role = option(query, "role", ("", "admin", "member"))
+    role = option(query, "role", ("", "admin", "member", "pending"))
     state = option(query, "status", ("", "blocked", "restricted", "active"))
     online = option(query, "online", ("", "0", "1"))
     params = {"now": now, "cutoff": now - ONLINE_SECONDS, "role": role, "status": state}
     scope = f"""
         WITH activity AS ({session_counts_sql()}), directory AS (
             SELECT u.id, u.username_box, u.role, a.revision,
+                   EXISTS(SELECT 1 FROM pending_members p WHERE p.user_id=u.id) AS pending,
                    CASE WHEN a.blocked THEN 'blocked' WHEN a.restricted_until > :now THEN 'restricted'
                         ELSE 'active' END AS status,
                    CASE WHEN a.restricted_until > :now THEN a.restricted_until END AS restrictedUntil,
@@ -86,7 +87,9 @@ def accounts(db, current_id, query):
     filters = ["1"]
     if online == "1":
         filters.append("online > 0")
-    if role:
+    if role == "pending":
+        filters.append("pending=1")
+    elif role:
         filters.append("role=:role")
     if state:
         filters.append("status=:status")
@@ -107,7 +110,7 @@ def accounts(db, current_id, query):
         ORDER BY role='admin' DESC, CASE WHEN role='admin' THEN member_name(username_box) END, id DESC
         LIMIT :size OFFSET :offset
     )
-    SELECT id, member_name(username_box) AS username, role, revision, status, restrictedUntil, sessions, online,
+    SELECT id, member_name(username_box) AS username, role, pending, revision, status, restrictedUntil, sessions, online,
            (SELECT count(*) FROM entries WHERE owner_id=d.id AND kind='post') AS posts,
            (SELECT count(*) FROM entries WHERE owner_id=d.id AND kind='resource') AS resources
     FROM selected d

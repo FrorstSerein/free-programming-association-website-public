@@ -106,7 +106,7 @@ def serve_api(directory, public_origin=None, registration_open=True):
         yield port
 
 
-def chunked_limit(port, host, size, expected):
+def chunked_limit(port, host, size, expected, path="/api/logout"):
     # A valid empty JSON object padded with whitespace isolates the transport limit.
     def chunks():
         yield b"{}"
@@ -119,13 +119,13 @@ def chunked_limit(port, host, size, expected):
 
     with_connection = HTTPConnection(LOOPBACK, port, timeout=12)
     try:
-        with_connection.request("POST", "/api/logout", body=chunks(), headers={
+        with_connection.request("POST", path, body=chunks(), headers={
             "Host": host, "Content-Type": "application/json",
         }, encode_chunked=True)
         response = with_connection.getresponse()
         assert response.status == expected, response.status
         payload = json.loads(response.read())
-        assert ("error" in payload) == (expected == 413)
+        assert ("error" in payload) == (expected >= 400)
     finally:
         with_connection.close()
 
@@ -225,7 +225,9 @@ def check_gateway(directory, gateway):
         headers, _ = client.request("//api/%6Cogin", 429, {}, Host=host)
         assert 1 <= int(headers["Retry-After"]) <= 60
         chunked_limit(upstream, host, REQUEST_LIMIT + 1, 413)
-        chunked_limit(listen, host, REQUEST_LIMIT, 200)
+        chunked_limit(listen, host, 8192, 200)
+        chunked_limit(listen, host, 8193, 413)
+        chunked_limit(listen, host, REQUEST_LIMIT, 401, "/api/entries")
         chunked_limit(listen, host, REQUEST_LIMIT + 1, 413)
         connection = HTTPConnection(LOOPBACK, listen, timeout=8)
         try:

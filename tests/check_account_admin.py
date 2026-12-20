@@ -10,7 +10,7 @@ import unittest
 
 from urllib.parse import urlencode
 
-from check_preview import Client, SITE, serve, upload
+from check_preview import Client, SITE, serve, upload, same_image
 
 sys.path.insert(0, str(SITE))
 from association import RequestError, database, initialize, insert_user
@@ -54,7 +54,7 @@ class AccountAdminTests(unittest.TestCase):
     def test_visibility_and_permissions(self):
         member = self.row()
         self.assertEqual(set(member), {
-            "id", "username", "role", "status", "revision", "restrictedUntil", "posts", "resources", "sessions", "online",
+            "id", "username", "role", "status", "revision", "restrictedUntil", "posts", "resources", "sessions", "online", "pending",
         })
         self.assertEqual(len(self.admin.request(ACCOUNTS, 200)[1]["accounts"]), 3)
         for client, status in ((Client(self.port), 401), (self.member, 403)):
@@ -257,7 +257,7 @@ class AccountAdminTests(unittest.TestCase):
         self.login("demo000", 401)
         for suffix in (str(item), f"{item}/1", str(resource)):
             self.admin.request("/api/attachments/" + suffix, 404)
-        self.assertEqual(self.admin.request(f"/api/attachments/{keep}/1", 200)[1], photo)
+        assert same_image(self.admin.request(f"/api/attachments/{keep}/1", 200)[1], photo)
         self.assertGreater(self.admin.request("/api/entries", 201, post)[1]["id"], resource)
         with database(self.db) as db:
             self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())

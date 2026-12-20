@@ -69,7 +69,7 @@ def check_text(text, path=""):
 def check_message(message):
     check_text(message)
     lines = [s.strip() for s in message.splitlines() if s.strip() and not s.lstrip().startswith("#")]
-    if not lines or not lines[0].startswith(("【重大优化】", "【重大重构】", "【重大更新】")):
+    if not lines or not lines[0].startswith(("【重大优化】", "【重大重构】", "【重大更新】", "【重大安全重构】")):
         return
     if not re.search(r"[一-鿿]", lines[0].split("】", 1)[1]):
         raise SystemExit("重大版本的标题须用中文说明模块和改动。")
@@ -146,6 +146,22 @@ def setting(key):
     return value.stdout.decode().strip()
 
 
+def protect_ref(public, ref, oid, old):
+    if not ref.startswith(("refs/heads/", "refs/tags/")):
+        raise ValueError("仅允许推送分支和附注标签")
+    if not oid.strip("0"):
+        raise ValueError("禁止通过项目钩子删除分支或标签")
+    if ref.startswith("refs/tags/"):
+        if old.strip("0") or git("cat-file", "-t", oid).strip() != b"tag":
+            raise ValueError("只允许新增附注标签，禁止覆盖历史编号")
+        return
+    if (ref == "refs/heads/main") != public:
+        raise ValueError("请核对目标分支，私有项目保留 main，公开演示只更新 main")
+    if old.strip("0") and subprocess.run(["git", "merge-base", "--is-ancestor", old, oid],
+                                         stderr=subprocess.DEVNULL).returncode:
+        raise ValueError("禁止非快进推送，请先同步远端历史")
+
+
 def check_push(url):
     destination = setting("association.pushUrl") or setting("remote.origin.url")
     if not destination or url != destination:
@@ -154,8 +170,7 @@ def check_push(url):
     seen = set()
     for line in sys.stdin:
         local_ref, oid, remote_ref, old = line.split()
-        if not oid.strip("0"):
-            continue
+        protect_ref(public, remote_ref, oid, old)
         check_text(remote_ref)
         if git("cat-file", "-t", oid).strip() == b"tag":
             check_text(git("cat-file", "tag", oid).decode("utf8"))
@@ -172,6 +187,10 @@ def check_push(url):
 
 def main():
     match sys.argv[1:]:
+        case ["revision"]:
+            tree = read_tree("HEAD")
+            check_tree(tree, MARKER in tree)
+            check_message(git("show", "-s", "--encoding=UTF-8", "--format=%B", "HEAD").decode("utf8"))
         case ["staged"]:
             for identity in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"):
                 check_text(git("var", identity).decode("utf8"))
@@ -185,7 +204,7 @@ def main():
         case ["push", url]:
             check_push(url)
         case _:
-            raise ValueError("Use staged, message <file> or push <url>")
+            raise ValueError("Use revision, staged, message <file> or push <url>")
 
 
 if __name__ == "__main__":

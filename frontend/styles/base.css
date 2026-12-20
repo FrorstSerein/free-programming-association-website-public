@@ -1885,6 +1885,10 @@ figcaption {
   color: var(--muted);
 }
 
+.admission { display: grid; gap: 12px; }
+.admission [data-review-name] { overflow-wrap: anywhere; }
+.admission [data-review-status]:empty { display: none; }
+.admission .review-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .member-roster-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

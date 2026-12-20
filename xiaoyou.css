@@ -304,6 +304,7 @@ body:has(.xy-panel[open]) { overflow: hidden; }
 .xy-compose svg { width: 21px; height: 21px; stroke-width: 2.1; }
 .xy-compose button:hover { background: var(--xy-blue); }
 .xy-compose button:disabled { background: #d7e9fc; color: #4476a8; cursor: default; opacity: 1; }
+.xy-privacy { padding: 0 4px; border: 0; background: none; color: #1260ad; font: inherit; cursor: pointer; text-decoration: underline; }
 .xy-note { padding: 10px 0 13px; font-size: .72rem; text-align: center; color: #637991; }
 .xy-chatting .xy-banner { flex-basis: 26%; }
 .xy-brand:focus { outline: none; }
@@ -479,7 +480,8 @@ body:has(.xy-panel[open]) { overflow: hidden; }
   .xy-panel .xy-banner { flex-basis: 84px; padding: 0; }
   .xy-panel .xy-figure { top: 5px; width: 95px; right: 58px; }
   .xy-panel .xy-greeting { top: 18px; left: 18px; font-size: 1.05rem; }
-  .xy-brand, .xy-note { display: none; }
+  .xy-brand { display: none; }
+  .xy-note { padding: 2px 0; }
   .xy-compose { margin-bottom: 8px; }
 }
 

@@ -26,7 +26,7 @@ function setupAccount() {
   const step = document.getElementById("account-step");
   const back = form.querySelector("#edit-credentials");
   const verification = setupVerification(form, status);
-  const fields = [[username, 3], [password, 8]].map(([input, minLength]) => ({
+  const fields = [[username, 3], [password, 15]].map(([input, minLength]) => ({
     input,
     hint: document.getElementById(`${input.id}-hint`),
     minLength,
@@ -145,8 +145,8 @@ function setupAccount() {
         username.focus();
         return;
       }
-      if (Array.from(password.value).length < 8) {
-        statusMessage(status, "密码至少需要 8 个字符。", true);
+      if (Array.from(password.value).length < 15) {
+        statusMessage(status, "密码至少需要 15 个字符。", true);
         password.focus();
         return;
       }
@@ -173,7 +173,7 @@ function setupAccount() {
         ...(submittedMode && { confirmPassword: confirmPassword.value, ...verification.details() }),
       });
       const allowed = returnPage && (returnPage !== "/admin.html" || user.role === "admin");
-      location.replace(allowed ? returnPage + location.hash : "member.html");
+      location.replace(user.pending ? "index.html#members" : allowed ? returnPage + location.hash : "member.html");
     } catch (error) {
       setSubmitting(false);
       if (modeRevision === submittedRevision) statusMessage(status, error.message, true);

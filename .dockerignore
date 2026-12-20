@@ -35,8 +35,10 @@
 !entries.py
 !site_editor.py
 !attachments.py
+!upload_guard.py
 !request_errors.py
 !secure_db.py
+!security_controls.py
 !image_metadata.py
 !key_vault.py
 !service_secrets.py

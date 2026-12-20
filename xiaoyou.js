@@ -66,7 +66,9 @@ guide.innerHTML = `
       <textarea rows="1" maxlength="2000" enterkeyhint="send" aria-label="向小由提问" autocomplete="off" placeholder="问问协会，或粘贴一段代码…" spellcheck="false"></textarea>
       <button type="submit" aria-label="发送" disabled>${icon("send")}</button>
     </form>
-    <p class="xy-note">小由 · 协会与编程问答</p>
+    <p class="xy-note"><span>小由 · 协会与编程问答</span>
+      <button type="button" class="xy-privacy" aria-pressed="false" hidden>仅离线</button>
+    </p>
   </dialog>`;
 document.body.append(guide);
 
@@ -86,6 +88,17 @@ const faces = find(".xy-face img");
 let offset = 0;
 let pending = false;
 const conversation = [];
+const privacy = find(".xy-privacy");
+let offlineOnly = false;
+privacy.addEventListener("click", () => {
+  if (pending) return;
+  offlineOnly = !offlineOnly;
+  conversation.length = 0;
+  privacy.setAttribute("aria-pressed", String(offlineOnly));
+  privacy.textContent = offlineOnly ? "恢复在线" : "仅离线";
+  if (offlineOnly) find(".xy-note span").textContent = "本次对话只使用本地资料";
+  else loadStatus();
+});
 
 const dockKey = "xiaoyou.folded";
 function setFolded(folded) {
@@ -174,6 +187,7 @@ function renderText(node, text) {
 
 const providerNames = { qwen: "Qwen", deepseek: "DeepSeek" };
 const errors = {
+  daily: "今日调用额度已用完", sensitive: "检测到敏感信息，未发给模型",
   locked: "模型配置暂不可用",
   auth: "验证未通过", busy: "请求繁忙",
   timeout: "请求超时", unavailable: "服务暂不可用",
@@ -182,12 +196,16 @@ let statusRevision = 0;
 
 function renderStatus(status) {
   statusRevision++;
-  const note = find(".xy-note");
-  if (status.locked) {
+  const note = find(".xy-note span");
+  if (offlineOnly) return;
+  privacy.hidden = !status.online;
+  if (status.reason === "daily") {
+    note.textContent = "今日额度已用完 · 北京时间零点重置";
+  } else if (status.locked) {
     note.textContent = "模型配置暂不可用 · 离线模式";
   } else if (status.online) {
     const names = status.providers?.map(name => providerNames[name]).join(" / ") || "AI 问答";
-    note.textContent = names + " · 将发送问题和最近三轮对话";
+    note.textContent = names + " · 发送问题和近三轮对话，请勿填隐私";
   } else {
     note.textContent = status.exhausted?.length
       ? "额度用完，暂时离线 · 重试会发送问题和近三轮对话"
@@ -254,7 +272,7 @@ async function ask(text) {
     const response = await fetch("/api/guide/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify({ question: text, history: conversation }),
+      body: JSON.stringify({ question: text, history: conversation, offline: offlineOnly }),
       signal: controller.signal,
     });
     if (response.status === 401) {
@@ -266,7 +284,7 @@ async function ask(text) {
       for await (const { kind, data } of guideEvents(response.body)) {
         if (kind === "start") {
           result = data;
-          renderStatus(data);
+          if ("online" in data) renderStatus(data);
           renderAnswer(reply, { ...data, text: "", link: null });
           reply.append(content);
         } else if (kind === "delta") {
@@ -284,7 +302,9 @@ async function ask(text) {
       if ("online" in result) renderStatus(result);
     }
     renderAnswer(reply, result);
-    conversation.push({ question: text, answer: Array.from(result.text).slice(0, 1200).join("") });
+    if (result.source === "model" || offlineOnly) {
+      conversation.push({ question: text, answer: Array.from(result.text).slice(0, 1200).join("") });
+    }
     if (conversation.length > 3) conversation.shift();
   } catch {
     const stopped = controller.signal.reason === "stop";
@@ -317,7 +337,7 @@ async function loadStatus() {
     const status = await response.json();
     if (revision === statusRevision) renderStatus(status);
   } catch {
-    if (revision === statusRevision) find(".xy-note").textContent = "小由 · 暂时无法确认服务状态";
+    if (revision === statusRevision) find(".xy-note span").textContent = "小由 · 暂时无法确认服务状态";
   }
 }
 

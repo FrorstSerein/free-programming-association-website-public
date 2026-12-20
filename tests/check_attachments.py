@@ -24,12 +24,20 @@ def wire(info, *parts):
 
 class Binary(TestCase):
     def test_order_and_views(self):
-        photos = [b"GIF89a010", b"GIF87a02"]
+        from PIL import Image
+        photos = []
+        for color in ("red", "blue"):
+            encoded = BytesIO()
+            Image.new("RGB", (2, 2), color).save(encoded, "GIF")
+            photos.append(encoded.getvalue())
         raw = wire({"attachments": [{"name": f"{i}.gif", "data": len(p)}
                                      for i, p in enumerate(photos)]}, *photos)
-        first, extra = read_images(unpack(raw))
-        self.assertIs(first[2].obj, raw)
-        self.assertEqual([first[2], extra[0][2]], photos)
+        request = unpack(raw)
+        self.assertIs(request["attachments"][0]["data"].obj, raw)
+        first, extra = read_images(request)
+        for actual, expected in zip((first[2], extra[0][2]), photos):
+            with Image.open(BytesIO(actual)) as image, Image.open(BytesIO(expected)) as original:
+                self.assertEqual(image.convert("RGB").tobytes(), original.convert("RGB").tobytes())
 
     def test_folder_and_security_checks(self):
         def archive(filename):

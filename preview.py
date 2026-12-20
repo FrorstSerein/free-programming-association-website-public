@@ -111,7 +111,9 @@ def main():
                 raise RequestError(400, "两次输入的密码不一致。")
             validate_account(username, password)
             with database(db_path) as db:
-                insert_user(db, username, password, role)
+                import security_controls
+                user = insert_user(db, username, password, role)
+                security_controls.log(db, "本机开通账号", target=user["id"])
         except RequestError as error:
             parser.exit(1, f"{error}\n")
         print(f"Created {account_label}: {username}")

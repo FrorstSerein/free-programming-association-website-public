@@ -19,6 +19,9 @@ x-probe: &probe
 services:
   api:
     <<: *runtime
+    mem_limit: 1536m
+    cpus: 2.0
+    pids_limit: 192
     build: {context: ., target: api}
     image: association-api:local
     environment:
@@ -27,6 +30,8 @@ services:
       ASSOCIATION_DB_KEY_FILE: /run/secrets/database
       ASSOCIATION_REGISTRATION_OPEN: "0"
       XIAOYOU_MODE: auto
+      XIAOYOU_DAILY_ACCOUNT_LIMIT: ${XIAOYOU_DAILY_ACCOUNT_LIMIT:-100}
+      XIAOYOU_DAILY_SITE_LIMIT: ${XIAOYOU_DAILY_SITE_LIMIT:-2000}
       DASHSCOPE_API_KEY_FILE: /run/secrets/qwen
       DEEPSEEK_API_KEY_FILE: /run/secrets/deepseek
     secrets: [database, qwen, deepseek]
@@ -38,6 +43,9 @@ services:
 
   gateway:
     <<: *runtime
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 96
     build: {context: ., target: gateway}
     image: association-gateway:local
     environment:
@@ -56,6 +64,9 @@ services:
 
   edge:
     <<: *runtime
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 96
     build: {context: ., target: edge}
     image: association-edge:local
     depends_on:

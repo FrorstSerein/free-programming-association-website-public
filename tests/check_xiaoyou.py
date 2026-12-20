@@ -56,7 +56,7 @@ class GuideTests(unittest.TestCase):
         stack = ExitStack()
         cls.addClassCleanup(stack.close)
         home = Path(stack.enter_context(TemporaryDirectory()))
-        cls.db_path = home / "test.sqlite3"
+        cls.db_path = home / "association.sqlite3"
         initialize(cls.db_path)
         cls.site = stack.enter_context(server(QuietPreview))
         cls.origin = f"http://127.0.0.1:{cls.site.server_port}"

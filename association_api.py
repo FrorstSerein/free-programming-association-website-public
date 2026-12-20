@@ -32,7 +32,8 @@ def configuration():
     origin = os.environ["ASSOCIATION_PUBLIC_ORIGIN"]
     url = urlsplit(origin)
     if (
-        url.scheme not in {"http", "https"}
+        (url.scheme != "https" and not (
+            url.scheme == "http" and url.hostname in {"127.0.0.1", "localhost", "::1"}))
         or not url.hostname
         or url.username is not None
         or url.path
@@ -40,7 +41,7 @@ def configuration():
         or any(char.isspace() for char in origin)
         or url.port == 0
     ):
-        raise ValueError("ASSOCIATION_PUBLIC_ORIGIN must be an exact HTTP(S) origin without a path")
+        raise ValueError("ASSOCIATION_PUBLIC_ORIGIN must be an exact HTTPS origin (HTTP only on loopback)")
     register = os.environ.get("ASSOCIATION_REGISTRATION_OPEN", "0")
     if register not in {"0", "1"}:
         raise ValueError("ASSOCIATION_REGISTRATION_OPEN must be 0 or 1")

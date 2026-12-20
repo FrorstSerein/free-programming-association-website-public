@@ -1,5 +1,6 @@
 # Replace the example domain at release time.
 association.example.org {
+	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:8871 {
 		header_up X-Association-Client-IP {remote_host}
 	}

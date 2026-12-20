@@ -15,7 +15,27 @@ SERVICES = ("api", "gateway", "edge")
 def initialize(folder):
     if folder == ROOT or ROOT in folder.parents:
         raise ValueError("请选择仓库外的私有目录。")
-    folder.mkdir(mode=0o700, parents=True, exist_ok=False)
+    if os.name == "nt":
+        # Older Windows Python builds ignore the POSIX mkdir mode. Create the directory
+        # with a protected DACL before writing even the first secret.
+        import win32api
+        import win32file
+        import win32security as acl
+        import pywintypes
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        token = acl.OpenProcessToken(win32api.GetCurrentProcess(), 8)
+        sid = acl.ConvertSidToStringSid(acl.GetTokenInformation(token, acl.TokenUser)[0])
+        attrs = pywintypes.SECURITY_ATTRIBUTES()
+        attrs.SECURITY_DESCRIPTOR = acl.ConvertStringSecurityDescriptorToSecurityDescriptor(
+            f"D:P(A;OICI;FA;;;{sid})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", 1)
+        try:
+            win32file.CreateDirectory(str(folder), attrs)
+        except pywintypes.error as exc:
+            if exc.winerror == 183:
+                raise FileExistsError from exc
+            raise OSError("无法创建私有密钥目录") from exc
+    else:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     for name in ("database", "deepseek", "qwen"):
         path = folder / name
         with path.open("x", encoding="ascii") as file:
