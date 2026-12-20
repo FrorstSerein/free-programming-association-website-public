@@ -1,0 +1,89 @@
+name: association-local
+
+x-runtime: &runtime
+  restart: unless-stopped
+  read_only: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  tmpfs: ["/tmp:size=32m,noexec,nosuid"]
+  logging:
+    driver: json-file
+    options: {max-size: "8m", max-file: "3"}
+
+x-probe: &probe
+  interval: 10s
+  timeout: 5s
+  retries: 3
+  start_period: 25s
+
+services:
+  api:
+    <<: *runtime
+    build: {context: ., target: api}
+    image: association-api:local
+    environment:
+      ASSOCIATION_PUBLIC_ORIGIN: https://localhost:8443
+      ASSOCIATION_DATA_DIR: /data
+      ASSOCIATION_DB_KEY_FILE: /run/secrets/database
+      ASSOCIATION_REGISTRATION_OPEN: "0"
+      XIAOYOU_MODE: auto
+      DASHSCOPE_API_KEY_FILE: /run/secrets/qwen
+      DEEPSEEK_API_KEY_FILE: /run/secrets/deepseek
+    secrets: [database, qwen, deepseek]
+    volumes: ["site-db:/data"]
+    networks: [backend, outbound]
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "python", "-c", "from http.client import HTTPConnection; c=HTTPConnection('127.0.0.1',8870,timeout=3); c.request('GET','/health/ready',headers={'Host':'localhost:8443'}); raise SystemExit(c.getresponse().status!=200)"]
+
+  gateway:
+    <<: *runtime
+    build: {context: ., target: gateway}
+    image: association-gateway:local
+    environment:
+      ASSOCIATION_NETWORK: compose
+      ASSOCIATION_TRUSTED_PROXY: ${ASSOCIATION_EDGE_NET:-172.30.84}.2
+      ASSOCIATION_HEALTH_HOST: localhost:8443
+    networks:
+      frontend:
+        ipv4_address: ${ASSOCIATION_EDGE_NET:-172.30.84}.3
+      backend: {}
+    depends_on:
+      api: {condition: service_healthy, restart: true}
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "/usr/local/bin/association-gateway", "--healthcheck"]
+
+  edge:
+    <<: *runtime
+    build: {context: ., target: edge}
+    image: association-edge:local
+    depends_on:
+      gateway: {condition: service_healthy, restart: true}
+    ports: ["127.0.0.1:8443:8443"]
+    volumes: ["tls-data:/data", "tls-config:/config"]
+    networks:
+      frontend:
+        ipv4_address: ${ASSOCIATION_EDGE_NET:-172.30.84}.2
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "wget", "-q", "--no-check-certificate", "-O", "/dev/null", "https://localhost:8443/health/ready"]
+
+networks:
+  frontend:
+    ipam:
+      config:
+        - subnet: ${ASSOCIATION_EDGE_NET:-172.30.84}.0/24
+  backend: {internal: true}
+  outbound: {}
+volumes:
+  site-db: {}
+  tls-data: {}
+  tls-config: {}
+secrets:
+  database:
+    file: ${ASSOCIATION_SECRET_DIR:?Set ASSOCIATION_SECRET_DIR}/database
+  qwen:
+    file: ${ASSOCIATION_SECRET_DIR:?Set ASSOCIATION_SECRET_DIR}/qwen
+  deepseek:
+    file: ${ASSOCIATION_SECRET_DIR:?Set ASSOCIATION_SECRET_DIR}/deepseek

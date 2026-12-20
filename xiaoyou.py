@@ -1,7 +1,9 @@
 """站内导航和双模型文字问答。由服务器选择参考资料与跳转地址。"""
+from contextlib import closing
 from dataclasses import dataclass
 from http.client import HTTPException
 import json
+import logging
 import os
 import re
 from threading import BoundedSemaphore, Lock
@@ -10,6 +12,8 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import site_content
+import key_vault
+from service_secrets import read_secret
 
 
 @dataclass(frozen=True)
@@ -60,22 +64,39 @@ TOPICS = [
      "你好，我是小由。你可以问我怎样加入协会、最近有哪些比赛，或者让我讲讲二分查找。"),
 ]
 TECHNICAL = re.compile(
-    r"代码|编程题|算法题|复杂度|报错|调试|纠错|写个?函数|实现一个|动态规划|二分|递归|排序|链表|指针|"
-    r"贪心|图论|最短路|背包问题|哈希|并发|堆栈|遍历|求解|推导|证明|分析.{0,8}算法|算法.{0,6}(实现|原理)|"
-    r"python|c\+\+|c语言|java|rust|golang|sql|debug|traceback|\x60{3}|#include|\b(?:dp|bfs|dfs|bug|def|js)\b",
+    r"代码|编程题|算法题|复杂度|报错|调试|纠错|写.{0,12}(?:函数|脚本|程序)|动态规划|二分|递归|排序|链表|指针|"
+    r"贪心|图论|最短路|背包问题|哈希|并发|堆栈|遍历|分析.{0,8}算法|算法.{0,6}(实现|原理)|"
+    r"python|c\+\+|c语言|java|rust|golang|sql|debug|traceback|\x60{3}|#include|\b(?:dp|bfs|dfs|bug|def|js)\b|"
+    r"用\s*(?:c#?|go|js)\s*(?:来)?(?:写|编|做)",
     re.I,
 )
 FOLLOW_UP = re.compile(r"^(那|它|这个|上面|刚才|再|换个|能否|能不能|还[有能]|接着|为什么|继续|举个|给个|详细|展开|怎么做|具体|第二|第一)")
+COMPLEX = re.compile(
+    r"分析|对比|优缺点|权衡|推理|推导|证明|求解|调试|排查|报错|优化|重构|实现|"
+    r"设计|架构|(?<!动态)规划|制定|方案|学习计划|分步骤|逐步|详细解释|综合考虑|"
+    r"比较.{1,40}(?:和|与|两|差异)|先.{1,50}再.{1,50}(?:最后|然后)|(?:时间|空间)复杂度.{0,6}(?:多少|为什么)|"
+    r"写.{0,12}(?:代码|程序|函数|脚本|算法)|\x60{3}|#include|\b(?:debug|traceback|implement|compare|analyze|prove)\b",
+    re.I,
+)
+BASIC_QUESTION = re.compile(
+    r"什么是|是什么|什么意思|有哪[些几]|怎么读|全称|简单介绍|一句话|了解一下|怎么安装|如何安装|^what\s+is\b",
+    re.I,
+)
 
 
 @dataclass(frozen=True)
 class Turn:
     question: str
     history: list
-    route: str
+    needs_reasoning: bool
     facts: str
     local: str
     link: dict | None = None
+    programming: bool = False
+
+    @property
+    def preferred(self):
+        return "deepseek" if self.needs_reasoning else "qwen"
 
 
 def clean_text(value, limit):
@@ -98,16 +119,21 @@ def prepare(data, db):
             raise ValueError
         pairs.append((clean_text(item["question"], 2000), clean_text(item["answer"], 1200)))
 
-    # Route on the latest explicit intent. Short follow-ups can inherit the last subject.
+    # Keep the subject and its local answer independent of which API is available.
     for current in [question, *(q for q, _ in reversed(pairs))]:
         compact = re.sub(r"\s+", "", current)
         topic = next((row for row in TOPICS if re.search(row[0], compact, re.I)), None)
-        if TECHNICAL.search(current) and not re.search(r"零基础|入会|招新|加入协会|怎么入门|哪里.*练习", compact):
-            return Turn(question, pairs, "deepseek", "", programming_example(question, current, pairs))
-        if topic or not FOLLOW_UP.search(compact):
+        programming = bool(TECHNICAL.search(current) and not re.search(
+            r"零基础|入会|招新|加入协会|怎么入门|哪里.*练习", compact))
+        if programming or topic or not FOLLOW_UP.search(compact):
             break
+    # Simple definitions can use Qwen. Multi-step requests need reasoning even outside programming.
+    hard = bool(COMPLEX.search(question) or COMPLEX.search(current) or len(compact) >= 160
+                or (programming and not BASIC_QUESTION.search(current)))
+    if programming:
+        return Turn(question, pairs, hard, "", programming_example(question, current, pairs), programming=True)
     if not topic:
-        return Turn(question, pairs, "qwen", "",
+        return Turn(question, pairs, hard, "",
                     "离线时我可以介绍协会、查询比赛，或演示二分查找和动态规划。试试「最近有哪些比赛」吧。")
     _, href, label, facts = topic
     if href == "competitions.html#competition-signup":
@@ -121,7 +147,7 @@ def prepare(data, db):
         count = site_content.member_count(db)
         if count is not None:
             facts += f"官网记录的现有会员人数为 {count}。"
-    return Turn(question, pairs, "qwen", facts, facts, {"href": href, "label": label} if href else None)
+    return Turn(question, pairs, hard, facts, facts, {"href": href, "label": label} if href else None)
 
 
 def programming_example(question, current, history):
@@ -160,15 +186,59 @@ def programming_example(question, current, history):
     return "这道题需要模型来分析。离线时可以试试「用 Python 写二分查找」，再问「它的时间复杂度呢？」。"
 
 
-def online():
-    # Merely having keys for another project must not enable paid calls here.
-    return os.environ.get("XIAOYOU_MODE") == "online"
+# Shared by the preview and API handlers within one process. No background probes.
+QUOTA_PAUSE = 300
+_quota = {}
+_lock = Lock()
 
 
-def payload(turn):
-    provider = PROVIDERS[turn.route]
+def configured_keys(directory=None):
+    mode = os.environ.get("XIAOYOU_MODE", "auto").strip().lower()
+    if mode not in {"auto", "online"}:
+        return {}
+    if directory is not None:
+        stored, _ = key_vault.load(directory)
+        if stored is not None:
+            return stored  # An intentionally empty vault takes precedence over inherited keys.
+    keys = {}
+    for name, provider in PROVIDERS.items():
+        key = (read_secret(provider.key_name) or "").strip()
+        if key:
+            if not re.fullmatch(r"[!-~]{1,1024}", key):
+                raise key_vault.Locked("模型密钥格式无效。")
+            keys[name] = key
+    return keys
+
+
+def check_configuration(directory):
+    # Validate on startup, re-read at question time so desktop changes apply immediately.
+    try:
+        configured_keys(directory)
+    except key_vault.Locked:
+        logging.getLogger(__name__).warning("Model configuration locked. Offline answers only.")
+
+
+def status(keys=None, *, directory=None):
+    if keys is None:
+        try:
+            keys = configured_keys(directory)
+        except key_vault.Locked:
+            return {"online": False, "providers": [], "exhausted": [], "locked": True}
+    now = monotonic()
+    with _lock:
+        # A key change invalidates the pause without retaining the old credential.
+        for name, (fingerprint, until) in list(_quota.items()):
+            if now >= until or fingerprint != hash(keys.get(name)):
+                del _quota[name]
+        exhausted = [name for name in keys if name in _quota]
+    available = [name for name in keys if name not in exhausted]
+    return {"online": bool(available), "providers": available, "exhausted": exhausted}
+
+
+def payload(turn, route):
+    provider = PROVIDERS[route]
     prompt = SYSTEM
-    if turn.route == "deepseek":
+    if turn.programming and turn.needs_reasoning:
         prompt += "讲清楚算法思路、边界条件和复杂度。需要代码时给出简短、可运行的例子。"
     if turn.facts:
         prompt += "\n官网参考资料（JSON）\n" + json.dumps({"content": turn.facts}, ensure_ascii=False)
@@ -177,8 +247,8 @@ def payload(turn):
         messages.extend([{"role": "user", "content": question}, {"role": "assistant", "content": answer}])
     messages.append({"role": "user", "content": turn.question})
     body = {"model": provider.model, "messages": messages, "stream": False}
-    if turn.route == "qwen":
-        body.update(enable_thinking=False, max_tokens=600)
+    if route == "qwen":
+        body.update(enable_thinking=False, max_tokens=2048 if turn.needs_reasoning else 600)
     else:
         body.update(thinking={"type": "enabled"}, reasoning_effort="low", max_tokens=2048)
     return body
@@ -189,19 +259,42 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def complete(turn, key):
-    provider = PROVIDERS[turn.route]
+def endpoint(route):
+    provider = PROVIDERS[route]
     url = provider.url
     workspace = os.environ.get("DASHSCOPE_WORKSPACE_ID", "").strip()
-    if turn.route == "qwen" and workspace:
+    if route == "qwen" and workspace:
         if not re.fullmatch(r"[a-zA-Z0-9-]{1,63}", workspace):
             raise ValueError
         url = f"https://{workspace}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions"
+    return url
+
+
+def check_connection(route, key):
+    """Explicit desktop action only. No user messages, generation or redirected credentials."""
+    url = endpoint(route).split("/chat/completions")[0] + "/models"
+    if route == "qwen":
+        url = url.replace("/compatible-mode/v1/", "/api/v1/")
+    request = Request(url, headers={"Authorization": "Bearer " + key})
+    try:
+        with build_opener(NoRedirect()).open(request, timeout=8) as response:
+            data = json.loads(response.read(2 * 1024 * 1024))
+            if isinstance(data, dict) and ("data" in data or "output" in data) and not data.get("error"):
+                return "ok"
+            return "unavailable"
+    except HTTPError as error:
+        return http_reason(error)
+    except (OSError, HTTPException, ValueError, RecursionError):
+        return "unavailable"
+
+
+def complete(turn, route, key, timeout):
+    url = endpoint(route)
     request = Request(
-        url, data=json.dumps(payload(turn), ensure_ascii=False).encode("utf-8"),
+        url, data=json.dumps(payload(turn, route), ensure_ascii=False).encode("utf-8"),
         headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
     )
-    with build_opener(NoRedirect()).open(request, timeout=14) as response:
+    with build_opener(NoRedirect()).open(request, timeout=timeout) as response:
         raw = response.read(MAX_RESPONSE + 1)
     if len(raw) > MAX_RESPONSE:
         raise ValueError
@@ -215,9 +308,76 @@ def complete(turn, key):
     return text
 
 
+def checked_deltas(response, keys, deadline):
+    """Only public answer deltas may reach clients. Hold possible split secrets/tags."""
+    pending = ""
+    size = chars = 0
+    stopped = False
+    prefixes = {key[:i] for key in keys for i in range(1, min(1024, len(key)))}
+    max_prefix = max(map(len, prefixes), default=0)
+    while True:
+        line = response.readline(65537)
+        size += len(line)
+        if monotonic() > deadline:
+            raise TimeoutError
+        if not line or len(line) > 65536 or size > 2 * 1024 * 1024:
+            raise ValueError
+        if not line.startswith(b"data:"):
+            continue
+        data = line[5:].strip()
+        if data == b"[DONE]":
+            if not stopped:
+                raise ValueError
+            if pending:
+                yield pending
+            return
+        event = json.loads(data)
+        if event.get("error"):
+            if quota_exhausted(event):
+                raise HTTPError("", 402, "quota", {}, None)
+            raise ValueError
+        if event.get("choices") == []:
+            continue  # final usage report
+        choice = event["choices"][0]
+        finish = choice.get("finish_reason")
+        if stopped or finish not in (None, "stop"):
+            raise ValueError
+        stopped = finish == "stop"
+        text = choice.get("delta", {}).get("content") or ""
+        if not isinstance(text, str):
+            raise ValueError
+        if not text:
+            continue  # role, keepalive and private reasoning
+        text.encode("utf-8")
+        chars += len(text)
+        pending += text
+        if chars > 16000 or any(k in pending for k in keys) or re.search(r"</?think\b", pending, re.I):
+            raise ValueError
+        hold = 0
+        for length in range(min(len(pending), max_prefix), 0, -1):
+            if pending[-length:] in prefixes:
+                hold = length
+                break
+        tag = re.search(r"</?(?:t(?:h(?:i(?:n)?)?)?)?$", pending, re.I)
+        if tag:
+            hold = max(hold, len(pending) - tag.start())
+        cut = len(pending) - hold
+        if cut:
+            yield pending[:cut]
+            pending = pending[cut:]
+
+
+def model_stream(turn, route, keys, deadline):
+    body = {**payload(turn, route), "stream": True}
+    request = Request(endpoint(route), data=json.dumps(body, ensure_ascii=False).encode(),
+                      headers={"Authorization": "Bearer " + keys[route], "Content-Type": "application/json",
+                               "Accept": "text/event-stream"})
+    with build_opener(NoRedirect()).open(request, timeout=min(18, max(.1, deadline - monotonic()))) as response:
+        yield from checked_deltas(response, keys.values(), deadline)
+
+
 # Per-process limits for live model calls, independent of the login throttle.
 _slots = BoundedSemaphore(4)
-_lock = Lock()
 _recent = {}
 
 
@@ -234,27 +394,135 @@ def admitted(user_id):
         return True
 
 
-def answer(turn, user_id):
-    provider = PROVIDERS[turn.route]
-    result = {"route": turn.route, "model": provider.model, "text": turn.local,
-              "link": turn.link, "source": "offline"}
-    if not online():
+def quota_exhausted(body):
+    # DashScope uses both OpenAI-compatible and top-level errors. A bare 429,
+    # RateQuota or AllocationQuota can just mean a short-term token limit.
+    if not isinstance(body, dict):
+        return False
+    detail = body.get("error", body)
+    if not isinstance(detail, dict):
+        return False
+    codes = {str(detail.get(field, "")).lower() for field in ("code", "type")}
+    message = str(detail.get("message", "")).lower()
+    if codes & {"arrearage", "budgetlimitexceeded", "insufficient_balance", "insufficientbalance"}:
+        return True
+    if re.search(r"free allocated quota exceeded|insufficient balance|余额不足|额度已?(?:用完|用尽|耗尽)", message):
+        return True
+    if re.search(r"rate limit|per (?:minute|second)|\b(?:tpm|tps|rpm)\b|限流|频率", message):
+        return False
+    return bool(codes & {"insufficient_quota", "quota_exceeded", "billing_hard_limit_reached"})
+
+
+def http_reason(error):
+    with error:
+        if error.code == 402:
+            return "quota"
+        if error.code in {400, 403, 429}:
+            try:
+                if quota_exhausted(json.loads(error.read(16 * 1024))):
+                    return "quota"
+            except (OSError, HTTPException, ValueError, RecursionError):
+                pass
+        return {401: "auth", 403: "auth", 408: "timeout", 429: "busy",
+                504: "timeout"}.get(error.code, "unavailable")
+
+
+def _generate(turn, user_id, directory, streaming):
+    try:
+        keys = configured_keys(directory)
+    except key_vault.Locked:
+        return {"route": turn.preferred, "model": None, "text": turn.local, "link": turn.link,
+                "source": "fallback", "reason": "locked", "locked": True, **status({})}
+    result = {"route": turn.preferred, "model": None, "text": turn.local, "link": turn.link,
+              "source": "offline", **status(keys)}
+    if not keys:
         return result
     result["source"] = "fallback"
-    key = os.environ.get(provider.key_name, "").strip()
-    if not key:
-        return {**result, "reason": "unconfigured"}
-    if not admitted(user_id) or not _slots.acquire(blocking=False):
+    if result["exhausted"]:
+        result["reason"] = "quota"
+    if not result["online"]:
+        return result
+    if not _slots.acquire(blocking=False):
         return {**result, "reason": "busy"}
     try:
-        return {**result, "source": "model", "text": complete(turn, key)}
-    except HTTPError as error:
-        error.close()
-        reason = {401: "auth", 403: "auth", 429: "busy"}.get(error.code, "unavailable")
+        # Only a confirmed quota rejection warrants a second provider. Share the
+        # time budget across both calls, below the browser and gateway timeouts.
+        deadline = monotonic() + (75 if streaming else 14)
+        for route in sorted(result["providers"], key=lambda name: name != turn.preferred):
+            if route in result["exhausted"]:
+                continue
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                return {**result, "reason": "timeout"}
+            if not admitted(user_id):
+                return {**result, "reason": "busy"}
+            result["route"] = route
+            try:
+                if streaming:
+                    started = False
+                    with closing(model_stream(turn, route, keys, deadline)) as chunks:
+                        for chunk in chunks:
+                            if not started:
+                                if not chunk.strip():
+                                    continue
+                                started = True
+                                yield "start", {**result, "source": "model", "model": PROVIDERS[route].model, "text": ""}
+                            yield "delta", {"text": chunk}
+                    if not started:
+                        raise ValueError
+                    return None
+                text = complete(turn, route, keys[route], remaining)
+                return {**result, "source": "model", "model": PROVIDERS[route].model, "text": text}
+            except HTTPError as error:
+                reason = http_reason(error)
+                if reason != "quota":
+                    return {**result, "reason": reason}
+                with _lock:
+                    _quota[route] = (hash(keys[route]), monotonic() + QUOTA_PAUSE)
+                result.update(status(keys), reason="quota")
+                if streaming and started:
+                    return result
+        return result
     except TimeoutError:
-        reason = "timeout"
+        return {**result, "reason": "timeout"}
     except (OSError, HTTPException, ValueError, TypeError, AttributeError, LookupError, RecursionError):
-        reason = "unavailable"
+        return {**result, "reason": "unavailable"}
     finally:
         _slots.release()
-    return {**result, "reason": reason}
+
+
+def events(turn, user_id, directory, *, streaming=True):
+    sent = False
+    with closing(_generate(turn, user_id, directory, streaming)) as upstream:
+        while True:
+            try:
+                event = next(upstream)
+            except StopIteration as end:
+                result = end.value
+                break
+            sent = True
+            yield event
+    if not streaming:
+        yield "answer", result
+        return
+    if result is not None:
+        if sent:
+            # Never join a second model or a canned answer to a partial response.
+            yield "interrupted", {"reason": result.get("reason", "unavailable")}
+            return
+        text = result.pop("text")
+        yield "start", result
+        for offset in range(0, len(text), 12):
+            yield "delta", {"text": text[offset:offset+12]}
+    yield "done", {}
+
+
+def answer(turn, user_id, directory=None):
+    return next(events(turn, user_id, directory, streaming=False))[1]
+
+
+def event_stream(turn, user_id, directory):
+    with closing(events(turn, user_id, directory)) as stream:
+        for kind, payload_data in stream:
+            content = json.dumps(payload_data, ensure_ascii=False, separators=(",", ":"))
+            yield f"event: {kind}\ndata: {content}\n\n".encode()

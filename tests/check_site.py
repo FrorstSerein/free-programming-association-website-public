@@ -209,9 +209,19 @@ def check_home_content(page):
     errors = []
     main = next(element for element in page.root.descendants() if element.tag == "main")
     sections = [item.attrs.get("id") for item in main.content if isinstance(item, Element) and item.tag == "section"]
-    if sections != ["home", "about", "join", "members"]:
+    if sections != ["home", "learn", "home-projects", "about", "join", "members"]:
         errors.append(f"index.html: unexpected homepage sections {sections}")
     elements = list(main.descendants())
+    directions = [e.attrs["data-direction"] for e in elements if "data-direction" in e.attrs]
+    if directions != ["featured", "intro", "contest", "ai"]:
+        errors.append("index.html: missing a practice direction")
+    if not any("practice-task" in e.classes for e in elements) or not any("data-next-task" in e.attrs for e in elements):
+        errors.append("index.html: missing the interactive exercise or its controls")
+    if not any(e.attrs.get("href") == "member.html#training" for e in elements):
+        errors.append("index.html: no destination for training achievements")
+    actions = next(e for e in elements if "hero-actions" in e.classes)
+    if [e.attrs.get("href") for e in actions.descendants() if e.tag == "a"] != ["#join", "#exercise"]:
+        errors.append("index.html: keep both guide and exercise links on every slide")
     roles = [element for element in elements if "member-roles" in element.classes]
     if not roles or "示例教师甲、示例教师乙" not in roles[0].visible_text():
         errors.append("index.html: confirmed teacher order must appear before other roles")
@@ -316,6 +326,12 @@ def check_site():
             for name in names
         }
         check_image_batches(db)
+        # Empty archives must not leave links to deleted activities on the homepage.
+        db.execute("DELETE FROM site_content WHERE kind = 'activity'")
+        empty = site_content.render_home(db, (SITE / "index.html").read_bytes())
+        assert empty.count(b'class="story-empty"') == 4
+        assert b'activities.html#activity-' not in empty
+        assert b'class="project-card photo-frame" href="member.html#works"' in empty
     home = pages[SITE / "index.html"]
     errors = check_home_galleries(home) + check_home_content(home)
     errors += check_about_content(pages[SITE / "about.html"])

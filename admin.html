@@ -7,6 +7,9 @@
   <title>管理端 · 自由编程协会</title>
   <link rel="icon" href="assets/association-logo-144.png" type="image/png">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="training.css">
+  <link rel="stylesheet" href="admin.css">
+  <script type="module" src="training.js"></script>
   <script src="script.js" defer></script>
   <script type="module" src="site-build/portal.js"></script>
 </head>
@@ -29,42 +32,89 @@
       </div>
     </div>
   </header>
-  <main class="shell portal" id="main" tabindex="-1">
-    <div class="portal-hero">
-      <div>
-        <h1>协会管理</h1>
-        <p class="portal-subtitle">管理会员账号和发布内容，维护活动、比赛、荣誉与协会人数。</p>
-      </div>
-      <a class="button button-primary" href="featured.html">查看官网精选 <span aria-hidden="true">↗</span></a>
-    </div>
-    <p class="form-status" data-session-status role="status" hidden></p>
+  <main class="shell admin-layout" id="main" tabindex="-1">
     <nav class="admin-jumps" aria-label="管理栏目">
-      <a href="#account-admin">账号管理</a>
-      <a href="#site-management-title">活动与荣誉</a>
-      <a href="#competition-admin">比赛信息</a>
-      <a href="#moderation-title">会员发布</a>
+      <h1><span data-icon="stack"></span>协会管理</h1>
+      <span class="admin-group">社区</span>
+      <a href="#moderation-title" aria-current="page"><span data-icon="chat"></span><span><span class="long-label">会员</span>发布</span></a>
+      <a href="#account-admin"><span data-icon="members"></span><span>账号<span class="long-label">管理</span></span></a>
+      <span class="admin-group">协会</span>
+      <a href="#site-management-title"><span data-icon="photo"></span><span>活动<span class="long-label">与</span>荣誉</span></a>
+      <a href="#competition-admin"><span data-icon="trophy"></span><span>比赛<span class="long-label">信息</span></span></a>
+      <a href="#training-admin"><span data-icon="code"></span><span>集训<span class="long-label">统计</span></span></a>
+      <svg class="rail-art" viewBox="0 0 220 130" fill="none" aria-hidden="true" preserveAspectRatio="none">
+        <defs><path id="admin-curve" d="M-15 34C75 155 144 -27 240 18"/></defs>
+        <use href="#admin-curve"/><use href="#admin-curve" y="7"/><use href="#admin-curve" y="14"/>
+        <use href="#admin-curve" y="21"/><use href="#admin-curve" y="28"/><use href="#admin-curve" y="35"/>
+        <use href="#admin-curve" y="42"/><use href="#admin-curve" y="49"/><use href="#admin-curve" y="56"/>
+      </svg>
     </nav>
-    <details class="admin-fold" id="account-admin">
-      <summary>账号管理</summary>
-      <div id="account-manager"></div>
-      <noscript><p>请启用 JavaScript 以查看和管理账号。</p></noscript>
-    </details>
-    <details class="admin-fold competition-admin" id="competition-admin">
-      <summary>比赛信息管理</summary>
-      <div id="competition-manager"></div>
-    </details>
-    <section class="workspace-panel admin-panel" aria-labelledby="site-management-title">
-      <div class="section-heading"><h2 id="site-management-title">官网栏目管理</h2></div>
-      <div id="site-management"><p class="list-message">正在读取官网内容…</p></div>
-      <noscript><p>请启用 JavaScript 以管理官网内容。</p></noscript>
-    </section>
-    <section class="workspace-panel admin-panel" aria-labelledby="moderation-title">
-      <div class="section-heading"><h2 id="moderation-title">会员发布</h2></div>
-      <div id="moderation">
-        <div class="entry-list" id="moderation-list" aria-busy="true"><p class="list-message">正在读取会员发布…</p></div>
-      </div>
-      <noscript><p>请启用 JavaScript 以管理帖子和资料。</p></noscript>
-    </section>
+    <div class="admin-workspace">
+      <p class="form-status" data-session-status role="status" hidden></p>
+      <noscript>请启用 JavaScript 以使用管理端。</noscript>
+      <section id="moderation-title" data-admin-section aria-labelledby="moderation-heading" hidden>
+        <div class="admin-heading">
+          <h2 id="moderation-heading">会员发布</h2>
+          <a class="admin-link" href="featured.html">查看官网精选 <span aria-hidden="true">↗</span></a>
+        </div>
+        <div id="moderation"><p class="list-message">正在读取会员发布…</p></div>
+      </section>
+      <section id="account-admin" data-admin-section aria-labelledby="accounts-heading" hidden>
+        <div class="admin-heading"><h2 id="accounts-heading">账号管理</h2></div>
+        <div id="account-manager" class="admin-surface"></div>
+      </section>
+      <section id="site-management-title" data-admin-section aria-labelledby="site-heading" hidden>
+        <div class="admin-heading"><h2 id="site-heading">活动与荣誉</h2></div>
+        <div id="site-management"></div>
+      </section>
+      <section id="competition-admin" data-admin-section aria-labelledby="contests-heading" hidden>
+        <div class="admin-heading">
+          <h2 id="contests-heading">比赛信息</h2>
+          <a class="admin-link" href="competitions.html">查看比赛信息 <span aria-hidden="true">↗</span></a>
+        </div>
+        <div id="competition-manager"></div>
+      </section>
+      <section id="training-admin" data-admin-section aria-labelledby="training-heading" hidden>
+        <div class="admin-heading">
+          <h2 id="training-heading">集训统计</h2>
+          <button type="button" class="button button-primary" data-open-import aria-haspopup="dialog">导入成绩</button>
+        </div>
+        <div class="training-import admin-surface">
+          <div class="training-heading">
+            <h3>VJudge 账号成绩</h3>
+            <input type="search" placeholder="搜索官网或 VJudge 账号" aria-label="搜索训练账号" data-training-search>
+          </div>
+          <p class="training-caption" data-roster-summary role="status"></p>
+          <button type="button" class="button button-outline" data-retry-roster hidden>重新读取</button>
+          <div class="training-list" data-roster></div>
+          <dialog class="admin-drawer" aria-labelledby="import-heading" data-import-dialog>
+            <div class="drawer-top">
+              <h3 id="import-heading">导入集训成绩</h3>
+              <button type="button" class="drawer-close" aria-label="收起导入面板" data-close-import>×</button>
+            </div>
+            <div class="drawer-body">
+              <p>每行对应一次提交。题目按题号去重，提交按编号去重。首次关联请核对两个平台的账号。</p>
+              <div class="training-buttons">
+                <button type="button" class="button button-outline" data-template>下载 CSV 模板</button>
+                <button type="button" class="button button-outline" data-fetch hidden>读取授权数据</button>
+              </div>
+              <label>选择明细文件<input type="file" accept=".csv,.tsv,.json,.txt" data-import-file></label>
+              <label>提交明细
+                <textarea rows="6" data-import-text placeholder="可粘贴含表头的 Excel 表格、CSV 或 JSON。仅限本集训队授权的记录。"></textarea>
+              </label>
+              <p class="training-caption" data-source-info></p>
+              <div data-bindings></div>
+              <div class="training-buttons">
+                <button type="button" class="button button-primary" data-preview>预览匹配</button>
+                <button type="button" class="button button-outline" data-confirm hidden>确认导入</button>
+              </div>
+              <p class="form-status" role="status" data-training-status></p>
+              <div class="training-list" data-import-check></div>
+            </div>
+          </dialog>
+        </div>
+      </section>
+    </div>
   </main>
   <footer class="site-footer">
     <div class="shell footer-inner"><strong>协会管理端</strong><p>示例高校 · 自由编程协会</p></div>

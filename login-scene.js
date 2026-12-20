@@ -1,31 +1,38 @@
+import {
+  loginRootY,
+  loginLens,
+  loginWaterHeight,
+  loginReflectedWaterY,
+  paintLoginWater,
+  loginPointerInfluence,
+  projectLoginCubePoint,
+  paintLoginCube
+} from "./login-water.js";
+import {
+  loginBurstCount,
+  loginVoidDelay,
+  loginVoidRelease,
+  paintLoginGlow,
+  updateLoginBursts,
+  scatterLoginPoint,
+  scatterLoginStar,
+  advanceLoginVoid,
+  bendLoginPoint,
+  bendLoginScenePoint,
+  trailLoginPoint,
+  paintLoginRipples,
+  paintLoginVoid
+} from "./login-effects.js";
+import { createLoginGeometry, loginCircle, loginCubeY, loginCubeSide, loginMix, loginUnit, loginEase } from "./login-geometry.js";
+
 const loginSceneWidth = 680;
 const loginSceneHeight = 544;
 const loginRootX = 340;
-const loginRootY = 441;
-const loginCubeY = 221;
-const loginCubeSide = 123;
-const loginWaterEye = 119;
-const loginLens = 710;
 const loginOpeningDuration = 1.65;
 const loginScatterDuration = .84;
 const loginMorphDuration = 3.15;
-const loginDensity = 1.5;
-const loginBurstCount = 4;
-const loginBurstRise = .18;
-const loginBurstReturn = .8;
 const loginCodeHoverDuration = .2;
 const loginTapSlopSquared = 8 ** 2;
-const loginVoidDelay = .4;
-const loginVoidLaunch = .22;
-const loginVoidPullDuration = .56;
-const loginVoidPullDistanceDelay = .39;
-const loginVoidPullDistanceDuration = .46;
-const loginVoidFlightSpeed = .5;
-const loginVoidFlightDuration = 1.24;
-const loginVoidRebuildAt = loginVoidFlightDuration / loginVoidFlightSpeed;
-const loginVoidRebuild = 1.6;
-const loginVoidRelease = loginVoidRebuildAt + loginVoidRebuild;
-const loginCircle = 2 * Math.PI;
 const loginCodeMarks = [
   ["{}", 606, 63, 28, .70, true],
   ["while()", 82, 92, 15, .53, true],
@@ -35,218 +42,6 @@ const loginCodeMarks = [
   ["0x01", 617, 369, 14, .32, false],
   ["[]", 272, 31, 14, .27, false],
 ];
-
-function loginUnit(value) {
-  return Math.min(1, Math.max(0, value));
-}
-
-function loginMix(start, end, fraction) {
-  return start + (end - start) * fraction;
-}
-
-function loginEase(fraction) {
-  return fraction * fraction * (3 - 2 * fraction);
-}
-
-function loginBezier(curve, fraction) {
-  const rest = 1 - fraction;
-  const a = rest ** 3;
-  const b = 3 * rest ** 2 * fraction;
-  const c = 3 * rest * fraction ** 2;
-  const d = fraction ** 3;
-  return curve[0].map((coordinate, axis) => a * coordinate + b * curve[1][axis]
-    + c * curve[2][axis] + d * curve[3][axis]);
-}
-
-function createLoginGeometry() {
-  let seed = 619823;
-  function random() {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  }
-
-  const vertices = Array.from({ length: 8 }, (_, index) => [
-    index & 1 ? loginCubeSide : -loginCubeSide,
-    index & 2 ? loginCubeSide : -loginCubeSide,
-    index & 4 ? loginCubeSide : -loginCubeSide,
-  ]);
-  const edges = vertices.flatMap((_, start) => [1, 2, 4]
-    .filter((axis) => !(start & axis))
-    .map((axis) => [start, start | axis]));
-  const faces = [
-    [0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1],
-    [2, 3, 7, 6], [0, 1, 3, 2], [4, 6, 7, 5],
-  ];
-  const colors = [
-    ["#2e3eaa", .48], ["#374fd4", .63], ["#875cfc", .59], ["#427eff", .82],
-    ["#4bc4ff", .83], ["#a6e9ff", .93], ["#e0fdff", 1],
-  ];
-  const groups = colors.flatMap(([color, opacity], hue) => [.76, 1.26, 2.02].map((size) => ({
-    color, opacity, size, hue, points: [],
-  })));
-
-  function addParticle([x, y, z], spread, core = false) {
-    const angle = random() * loginCircle;
-    const radius = spread * Math.sqrt(random());
-    const treeX = x + Math.cos(angle) * radius;
-    const treeY = y + Math.sin(angle) * radius;
-    const treeZ = z + (random() - .5) * spread * 1.85;
-    const tint = random();
-    const hue = core && tint > .66 ? (tint > .95 ? 6 : 5)
-      : tint > .81 ? 4
-      : tint > .46 ? 3
-      : treeZ < -50 || (treeX > 60 && tint < .23) ? 2
-      : tint > .18 ? 1 : 0;
-    const brightness = random();
-    const size = brightness > .93 ? 2 : Number(brightness > .59);
-    const scatterAngle = random() * loginCircle;
-    const scatterRadius = 85 + 310 * Math.sqrt(random());
-    const scatterX = Math.cos(scatterAngle) * scatterRadius;
-    const scatterY = loginCubeY + Math.sin(scatterAngle) * scatterRadius * .63;
-    const scatterZ = (random() - .5) * 455;
-    const pole = random() * 2 - 1;
-    const orbRadius = 45 + 19 * Math.cbrt(random());
-    const orbRing = Math.sqrt(1 - pole * pole) * orbRadius;
-    const orbAngle = random() * loginCircle;
-
-    const cube = Array.from({ length: 3 }, () => (2 * random() - 1) * loginCubeSide);
-    const surface = random();
-    if (surface < .33) {
-      const [start, end] = edges[Math.floor(random() * edges.length)];
-      const t = random();
-      for (let axis = 0; axis < 3; axis += 1) {
-        cube[axis] = loginMix(vertices[start][axis], vertices[end][axis], t) + (random() - .5) * 4;
-      }
-    } else if (surface < .91) {
-      const axis = Math.floor(random() * 3);
-      cube[axis] = (random() < .5 ? -1 : 1) * (loginCubeSide + (random() - .5) * 5);
-    }
-
-    groups[hue * 3 + size].points.push({
-      treeX, treeY, treeZ, cubeX: cube[0], cubeY: cube[1], cubeZ: cube[2],
-      scatterX, scatterY, scatterZ,
-      originX: Math.sin(orbAngle) * orbRing,
-      originY: 133 + pole * orbRadius,
-      originZ: Math.cos(orbAngle) * orbRing,
-      delay: Math.max(0, treeY / 820 + random() * .22 - .045),
-      curl: (random() - .5) * 172,
-      sway: random() - .5,
-    });
-  }
-
-  function addBough(curve, count, spread, core) {
-    for (let index = 0; index < count; index += 1) {
-      const fraction = (index + random()) / count;
-      addParticle(loginBezier(curve, fraction), spread * (1 - .76 * fraction), core && index % 4 !== 0);
-    }
-  }
-
-  // Limb tips sit in front of and behind the trunk, so the crown changes with the camera.
-  const limbs = [
-    [[[2, 114, 4], [-38, 173, 38], [-175, 154, 55], [-252, 232, 55]], 143, 16, 6],
-    [[[3, 167, 1], [-62, 224, 6], [-164, 193, 6], [-230, 297, 13]], 138, 13, 6],
-    [[[4, 208, -4], [-45, 277, -15], [-132, 251, -54], [-176, 350, -66]], 126, 12, 5],
-    [[[7, 246, -8], [-20, 309, -26], [-77, 324, -81], [-100, 374, -94]], 92, 11, 4],
-    [[[9, 157, 3], [52, 202, 35], [183, 176, 42], [245, 251, 81]], 154, 16, 6],
-    [[[8, 212, 0], [77, 263, 33], [142, 230, 69], [211, 328, 89]], 137, 13, 6],
-    [[[10, 254, -9], [30, 306, 9], [97, 287, 31], [137, 365, 29]], 104, 11, 4],
-    [[[6, 149, -7], [-30, 220, -44], [-92, 170, -118], [-161, 253, -146]], 96, 13, 4],
-    [[[4, 177, -9], [45, 209, -55], [149, 195, -98], [203, 274, -141]], 91, 11, 5],
-    [[[7, 200, 7], [45, 223, 76], [28, 229, 109], [65, 277, 147]], 105, 10, 4],
-    [[[7, 226, 0], [-32, 254, 51], [-57, 241, 100], [-90, 298, 128]], 101, 11, 4],
-    [[[7, 266, -9], [8, 306, -8], [13, 342, -24], [39, 400, -35]], 159, 13, 4],
-  ];
-
-  addBough([[0, 0, 0], [-29, 68, 10], [35, 123, 5], [2, 176, 3]], 345, 28, true);
-  addBough([[2, 113, 2], [-13, 167, 7], [34, 218, -5], [8, 286, -10]], 335, 20, true);
-  for (const [curve, count, spread, forks] of limbs) {
-    addBough(curve, count, spread, true);
-    for (let fork = 0; fork < forks; fork += 1) {
-      const t = .30 + .65 * (fork + random() * .87) / forks;
-      const base = loginBezier(curve, t);
-      const tip = curve[3];
-      const side = Math.sign(tip[0] - base[0]);
-      const dx = side * (19 + random() * 52);
-      const dy = (fork % 4 === 1 ? -11 : 19) + random() * 49;
-      const dz = (random() - .5) * 88;
-      const [x, y, z] = base;
-      const end = [x + dx, y + dy, z + dz];
-      const twig = [base, [x + dx * .39, y + dy * .14, z + dz * .26],
-        [x + dx * .76, y + dy * .77, z + dz * .59], end];
-      addBough(twig, 35, 6 + random() * 4, true);
-      const [tx, ty, tz] = loginBezier(twig, .62);
-      const split = [tx - dx * .48, ty + 26 + random() * 32, tz - dz * .47];
-      addBough([[tx, ty, tz], [tx - dx * .13, ty + 7, tz], [split[0], ty + 19, split[2]], split], 19, 7, false);
-      for (let point = 0; point < 38; point += 1) {
-        const position = loginBezier(twig, .61 + random() * .39);
-        addParticle(position, 10 + random() * 22);
-      }
-      for (let point = 0; point < 13; point += 1) addParticle(split, 9 + random() * 16);
-    }
-  }
-
-  for (let root = 0; root < 7; root += 1) {
-    const angle = root / 7 * loginCircle;
-    const x = Math.cos(angle) * (89 + random() * 69);
-    const z = Math.sin(angle) * (67 + random() * 48);
-    addBough([[0, 3, 0], [x * .28, -7, z * .25], [x * .69, -3, z * .68], [x, -12, z]], 51, 8, true);
-  }
-
-  // Fill gaps around the existing boughs without shifting their seeded silhouettes.
-  const original = groups.flatMap(({ points }) => points);
-  const addedCount = Math.round(original.length * (loginDensity - 1));
-  for (let index = 0; index < addedCount; index += 1) {
-    const point = original[Math.floor(index * original.length / addedCount)];
-    addParticle([point.treeX, point.treeY, point.treeZ], 3.6 + random() * 3.5,
-      Math.abs(point.treeX) < 36 && point.treeY < 198);
-  }
-
-  // Shuffle within each style so density limits keep each part of both silhouettes.
-  for (const { points } of groups) {
-    for (let index = points.length - 1; index > 0; index -= 1) {
-      const other = Math.floor(random() * (index + 1));
-      [points[index], points[other]] = [points[other], points[index]];
-    }
-  }
-
-  const sky = [
-    { count: 474, colors: ["#789ade", "#686ebc", "#a482cd"], opacity: .20, depth: .013, size: .74 },
-    { count: 182, colors: ["#92bcff", "#b7a0f5", "#8bcbeb"], opacity: .41, depth: .027, size: 1.28 },
-    { count: 39, colors: ["#dbf6ff", "#a5c5ff", "#dae0ff"], opacity: .77, depth: .054, size: 2.12 },
-  ].map(({ count, colors, opacity, depth, size }) => ({
-    opacity, depth, colors,
-    stars: Array.from({ length: Math.round(count * loginDensity) }, (_, index) => {
-      const x = random();
-      const lane = .17 + .39 * x + (random() - .5) * .40;
-      return {
-        x, y: random() < .46 ? loginUnit(lane) : random(), color: Math.floor(random() * colors.length),
-        size: size * (.29 + random() ** 1.6 * .71), phase: random() * loginCircle, backdrop: index % 5 < 2,
-      };
-    }),
-  }));
-
-  const water = [
-    { count: 300, color: "#294f89", alpha: .37, size: 2.6 },
-    { count: 254, color: "#397ed4", alpha: .43, size: 3.1 },
-    { count: 177, color: "#68c8ff", alpha: .49, size: 2.1 },
-  ].map(({ count, color, alpha, size }) => ({
-    color, alpha,
-    points: Array.from({ length: count }, () => {
-      const x = (random() - .5) * (random() < .75 ? 650 : 1030);
-      const z = (random() - .54) * 478;
-      return {
-        x, z, radius: Math.hypot(x, z), width: .45 + random() ** 2 * size,
-        phase: random() * loginCircle,
-      };
-    }),
-  }));
-  const crests = Array.from({ length: 9 }, () => Array.from({ length: 56 }, (_, step) => {
-    const angle = step / 55 * loginCircle;
-    return { cos: Math.cos(angle), sin: Math.sin(angle), gap: random() < .09 };
-  }));
-
-  return { groups, vertices, edges, faces, sky, water, crests };
-}
 
 function createLoginGlow(colors) {
   const image = document.createElement("canvas");
@@ -285,291 +80,6 @@ function createLoginInscription() {
     }
   }
   return coordinates;
-}
-
-function paintLoginGlow(context, image, x, y, radiusX, radiusY, alpha) {
-  context.globalAlpha = alpha;
-  context.drawImage(image, x - radiusX, y - radiusY, radiusX * 2, radiusY * 2);
-}
-
-function updateLoginBursts(bursts, time) {
-  for (let index = bursts.length - 1; index >= 0; index -= 1) {
-    const burst = bursts[index];
-    const age = Math.max(0, time - burst.start);
-    if (age >= loginBurstRise + loginBurstReturn) {
-      bursts.splice(index, 1);
-      continue;
-    }
-    burst.power = age < loginBurstRise ? 1 - (1 - age / loginBurstRise) ** 2.4
-      : 1 - loginEase((age - loginBurstRise) / loginBurstReturn);
-  }
-}
-
-function scatterLoginPoint(x, y, { bursts, position }, weight = 1) {
-  let shiftX = 0;
-  let shiftY = 0;
-  for (const burst of bursts) {
-    const dx = x - burst.x;
-    const dy = y - burst.y;
-    const distanceSquared = dx * dx + dy * dy;
-    const radiusSquared = 151 ** 2;
-    if (distanceSquared >= radiusSquared) continue;
-    const falloff = 1 - distanceSquared / radiusSquared;
-    const strength = 73 * burst.power * falloff * falloff / Math.sqrt(distanceSquared + 15 ** 2);
-    shiftX += (dx - dy * burst.spin) * strength;
-    shiftY += (dy + dx * burst.spin) * strength;
-  }
-  const cap = 94;
-  const distanceSquared = shiftX * shiftX + shiftY * shiftY;
-  const scale = distanceSquared > cap * cap ? cap / Math.sqrt(distanceSquared) : 1;
-  position[0] = x + shiftX * scale * weight;
-  position[1] = y + shiftY * scale * weight;
-  return position;
-}
-
-function scatterLoginStar(x, y, box, interaction, depth) {
-  const { left, top, scale } = box;
-  const position = scatterLoginPoint((x - left) / scale, (y - top) / scale, interaction, .43 + depth * 5);
-  position[0] = left + position[0] * scale;
-  position[1] = top + position[1] * scale;
-  return position;
-}
-
-function advanceLoginVoid(hole, box, now) {
-  const age = hole.releasedAt === null ? 0 : Math.max(0, now - hole.releasedAt);
-  const flightAge = age * loginVoidFlightSpeed;
-  const launch = loginUnit(flightAge / loginVoidLaunch);
-  hole.flight = Math.min(flightAge, loginVoidFlightDuration);
-  hole.home = loginEase(loginUnit((age - loginVoidRebuildAt) / loginVoidRebuild));
-  hole.fragments = (1 - (1 - launch) ** 4) * (1 - hole.home);
-  if (hole.releasedAt === null) {
-    hole.age = Math.max(0, now - hole.startedAt);
-    hole.x = hole.targetX;
-    hole.y = hole.targetY;
-    hole.opacity = loginEase(loginUnit(hole.age / .23));
-  } else {
-    hole.opacity = hole.releaseOpacity * (1 - loginUnit(flightAge / .27)) ** 2;
-  }
-  hole.sceneX = (hole.x - box.left) / box.scale;
-  hole.sceneY = (hole.y - box.top) / box.scale;
-  hole.unlit = Math.max(hole.fragments, loginEase(loginUnit(hole.age / loginVoidPullDuration)) * (1 - hole.home));
-  hole.maxSegmentSquared = (62 / box.scale) ** 2;
-  hole.trailCount = 0;
-}
-
-function loginVoidTwist(radiusRatio) {
-  return 3.05 * loginEase(loginUnit((2.85 - radiusRatio) / 1.91));
-}
-
-function pullLoginPoint(x, y, centerX, centerY, scale, hole) {
-  const dx = x - centerX;
-  const dy = y - centerY;
-  const distance = Math.sqrt(dx * dx + dy * dy);
-  const depth = Math.min(1, distance * scale * hole.inverseReach);
-  const fall = loginUnit((hole.age - depth * loginVoidPullDistanceDelay)
-    / (loginVoidPullDuration + depth * loginVoidPullDistanceDuration));
-  const point = hole.point;
-  if (fall === 0 || fall === 1) {
-    point[0] = x;
-    point[1] = y;
-    point[2] = 1 - fall;
-    return;
-  }
-  const radius = hole.radius / scale;
-  const inner = Math.min(distance, radius * .47);
-  const pulled = loginMix(inner, distance, (1 - fall) ** 3);
-  const radiusRatio = pulled / radius;
-  const cross = loginEase(loginUnit((.99 - radiusRatio) / .52));
-  const angle = fall * .88 + loginVoidTwist(radiusRatio) - loginVoidTwist(distance / radius);
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const radialX = distance > .001 ? dx / distance : 1;
-  const radialY = distance > .001 ? dy / distance : 0;
-  const turnX = radialX * cos - radialY * sin;
-  const turnY = radialX * sin + radialY * cos;
-  point[0] = centerX + turnX * pulled;
-  point[1] = centerY + turnY * pulled;
-  point[2] = 1 - cross;
-}
-
-function releaseLoginPoint(x, y, centerX, centerY, scale, hole, seed) {
-  // Mix the stable seed before splitting it into independent viewport coordinates.
-  let destination = Math.floor(seed * 0x100000000);
-  destination = Math.imul(destination ^ (destination >>> 16), 0x85ebca6b);
-  destination = Math.imul(destination ^ (destination >>> 13), 0xc2b2ae35);
-  destination ^= destination >>> 16;
-  const { left, right, top, bottom } = hole.bounds;
-  const { flight, home, point, gravity, bedScale } = hole;
-  const lateral = ((destination & 0xffff) + .5) / 0x10000;
-  const loft = ((destination >>> 16) + .5) / 0x10000;
-  const variation = destination ^ (destination >>> 11);
-  const layer = (variation & 0xff) / 0xff;
-  const range = ((variation >>> 8) & 0xff) / 0xff;
-  const reach = Math.min(1, .34 + 2.7 * range);
-  const coastAt = loginMix(.155, .247, ((variation >>> 16) & 0xff) / 0xff);
-
-  let startX = hole.x + (loft - .5) * hole.radius * .72;
-  let startY = hole.y + (lateral - .5) * hole.radius * .72;
-  let startSize = 0;
-  // Points that are still visible leave from their current position in the inward spiral.
-  if (hole.age < loginVoidPullDuration + loginVoidPullDistanceDelay + loginVoidPullDistanceDuration) {
-    pullLoginPoint(x, y, centerX, centerY, scale, hole);
-    const pulledX = hole.x + (point[0] - centerX) * scale;
-    const pulledY = hole.y + (point[1] - centerY) * scale;
-    const outside = Math.max(left - pulledX, pulledX - right, top - pulledY, pulledY - bottom);
-    startSize = point[2] * (1 - loginUnit((outside - 5) / 20));
-    const visible = loginUnit(startSize / .035);
-    startX = loginMix(startX, pulledX, visible);
-    startY = loginMix(startY, pulledY, visible);
-  }
-
-  const floor = bottom - (6 + 39 * layer) * bedScale;
-  const reachX = loginMix(hole.x, loginMix(left, right, lateral), reach);
-  const reachY = loginMix(Math.min(hole.y, floor), loginMix(top, floor, loft), reach);
-  const climb = loginUnit((startY - reachY) / (bottom - top));
-  const drag = loginMix(7.6, 13.8, seed) + 7.5 * climb;
-  const coastDrag = Math.exp(-drag * coastAt);
-  // Gravity acts during the push. The falling arc inherits the velocity at the handoff.
-  const lift = (reachY - startY - .5 * gravity * coastAt ** 2) / (1 - coastDrag);
-  let spread;
-  let screenY;
-  if (flight <= coastAt) {
-    spread = 1 - Math.exp(-drag * flight);
-    screenY = startY + lift * spread + .5 * gravity * flight ** 2;
-  } else {
-    const coast = flight - coastAt;
-    const velocity = lift * drag * coastDrag + gravity * coastAt;
-    const impactSpeed = Math.sqrt(velocity ** 2 + 2 * gravity * (floor - reachY));
-    const impactAt = (impactSpeed - velocity) / gravity;
-    let driftTime = flight;
-    if (coast <= impactAt) {
-      screenY = reachY + (velocity + .5 * gravity * coast) * coast;
-    } else {
-      const contact = coast - impactAt;
-      const slideTime = .14;
-      const slide = Math.min(contact, slideTime);
-      driftTime = coastAt + impactAt + .28 * slide * (1 - slide / (2 * slideTime));
-      const rebound = Math.min(impactSpeed * (.10 + .11 * seed), gravity * .061);
-      const hop = Math.min(contact, 2 * rebound / gravity);
-      screenY = floor - hop * (rebound - .5 * gravity * hop);
-    }
-    spread = 1 - Math.exp(-drag * driftTime);
-  }
-
-  const screenX = loginMix(startX, reachX, spread);
-  const targetX = centerX + (screenX - hole.x) / scale;
-  const targetY = centerY + (screenY - hole.y) / scale;
-  const rebuild = home + (seed - .5) * home * (1 - home) * .35;
-  point[0] = loginMix(targetX, x, rebuild);
-  point[1] = loginMix(targetY, y, rebuild);
-  point[2] = Math.max(startSize, loginUnit(flight * (10 + 7 * seed)));
-  return point;
-}
-
-function bendLoginPoint(x, y, centerX, centerY, scale, hole, seed) {
-  const { flight, home, point } = hole;
-  if (flight === 0) {
-    pullLoginPoint(x, y, centerX, centerY, scale, hole);
-    return point;
-  }
-  if (home < 1) return releaseLoginPoint(x, y, centerX, centerY, scale, hole, seed);
-  point[0] = x;
-  point[1] = y;
-  point[2] = 1;
-  return point;
-}
-
-function bendLoginScenePoint(x, y, box, hole, seed) {
-  return bendLoginPoint(x, y, hole.sceneX, hole.sceneY, box.scale, hole, seed);
-}
-
-function trailLoginPoint(hole, x, y, scale, width) {
-  if (hole.trailCount >= hole.trails.length || hole.opacity < .03 || hole.releasedAt !== null) return;
-  const dx = x - hole.x;
-  const dy = y - hole.y;
-  const squared = dx * dx + dy * dy;
-  if (squared < hole.radius ** 2 || squared > hole.trailReachSquared) return;
-  const distance = Math.sqrt(squared);
-  const length = Math.min(hole.radius * .25, width * scale * 1.6);
-  const twist = loginVoidTwist(distance / hole.radius);
-  const tail = hole.trailCount;
-  hole.trails[tail] = x;
-  hole.trails[tail + 1] = y;
-  for (let step = 1; step <= 2; step += 1) {
-    const outer = distance + length * step / 2;
-    const angle = loginVoidTwist(outer / hole.radius) - twist;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const stretch = outer / distance;
-    hole.trails[tail + step * 2] = hole.x + (dx * cos - dy * sin) * stretch;
-    hole.trails[tail + step * 2 + 1] = hole.y + (dx * sin + dy * cos) * stretch;
-  }
-  hole.trailCount += 6;
-}
-
-function paintLoginRipples(context, bursts, box, now) {
-  if (!bursts.length) return;
-  context.save();
-  context.globalCompositeOperation = "lighter";
-  context.lineJoin = "round";
-  for (const burst of bursts) {
-    const x = box.left + burst.x * box.scale;
-    const y = box.top + burst.y * box.scale;
-    for (let ring = 0; ring < 3; ring += 1) {
-      const age = (now - burst.start - ring * .10) / (.71 - ring * .045);
-      if (age <= 0 || age >= 1) continue;
-      const radius = 7 + (1 - (1 - age) ** 1.45) * (102 - ring * 11);
-      const opacity = loginUnit(age * 19) * (1 - age) ** 1.9;
-      context.beginPath();
-      for (let step = 0; step < 48; step += 1) {
-        const angle = step * loginCircle / 48;
-        const wave = radius * (1 + .032 * Math.sin(angle * 5 + age * 4 + ring)
-          + .016 * Math.cos(angle * 3 - age * 3 + burst.spin));
-        const px = x + Math.cos(angle) * wave;
-        const py = y + Math.sin(angle) * wave * .78;
-        if (step === 0) context.moveTo(px, py);
-        else context.lineTo(px, py);
-      }
-      context.closePath();
-      context.strokeStyle = "#478fff";
-      context.globalAlpha = opacity * .19;
-      context.lineWidth = 4.8 + age * 2.5;
-      context.stroke();
-      context.strokeStyle = ring === 0 ? "#bbebff" : "#78bbfe";
-      context.globalAlpha = opacity * (.65 - ring * .10);
-      context.lineWidth = 1.16;
-      context.stroke();
-    }
-  }
-  context.restore();
-}
-
-function paintLoginVoid(context, hole, corona) {
-  const { x, y, opacity, trails, trailCount } = hole;
-  if (opacity <= 0) return;
-  const radius = hole.radius * (.76 + .24 * opacity);
-  context.save();
-  context.lineCap = "round";
-  context.globalCompositeOperation = "lighter";
-  paintLoginGlow(context, corona, x, y, radius * 3.25, radius * 3.25, opacity * .22);
-  context.beginPath();
-  for (let index = 0; index < trailCount; index += 6) {
-    context.moveTo(trails[index], trails[index + 1]);
-    context.lineTo(trails[index + 2], trails[index + 3]);
-    context.lineTo(trails[index + 4], trails[index + 5]);
-  }
-  context.strokeStyle = "#6fbaff";
-  context.lineWidth = 1.05;
-  context.globalAlpha = opacity * .58;
-  context.stroke();
-
-  context.globalCompositeOperation = "source-over";
-  context.fillStyle = "#02030a";
-  context.globalAlpha = opacity;
-  context.beginPath();
-  context.arc(x, y, radius, 0, loginCircle);
-  context.fill();
-  context.restore();
 }
 
 function paintLoginSky(context, layers, box, time, pointerX, pointerY, glow, haze, interaction) {
@@ -672,319 +182,26 @@ function paintLoginCodeMarks(context, time, now, scale, compact, { pointer, burs
   }
 }
 
-function loginWaterHeight(x, z, radius, time) {
-  const swell = Math.sin(radius * .137 - time * 4.7);
-  const cross = Math.sin(x * .038 + z * .044 + time * 2.12);
-  const chop = Math.sin(x * .023 - z * .056 - time * 1.67);
-  return (22 * swell * (.74 + .26 * swell * swell) + 10 * cross + 4.5 * chop) / (1 + radius * .0105);
-}
-
-function loginReflectedWaterY(x, depth, centerX, horizon, time) {
-  const perspective = 1 + depth / loginWaterEye;
-  const worldX = (x - centerX) / perspective;
-  const z = loginLens * (1 - 1 / perspective);
-  const height = loginWaterHeight(worldX, z, Math.hypot(worldX, z), time);
-  return horizon + depth - height * perspective * .73;
-}
-
-function paintLoginWater(context, geometry, time, strength, compact, centerX, box, hole) {
-  const stride = compact ? 2 : 1;
-  for (const { points, color, alpha } of geometry.water) {
-    context.fillStyle = color;
-    context.globalAlpha = alpha * strength;
+function paintTreeLights(context, box, camera, time, points, glint, age) {
+  context.save();
+  context.setTransform(box.scale * box.ratioX, 0, 0, box.scale * box.ratioY,
+    box.left * box.ratioX, box.top * box.ratioY);
+  for (const point of points) {
+    const depth = point.treeZ * camera.treeCos - point.treeX * camera.treeSin;
+    const perspective = loginLens / (loginLens - depth);
+    const progress = loginEase(loginUnit((age - point.delay) / .82));
+    const targetX = (point.treeX * camera.treeCos + point.treeZ * camera.treeSin) * perspective;
+    const x = camera.centerX + loginMix(point.scatterX, targetX, progress);
+    const y = loginRootY + camera.offsetY - loginMix(point.scatterY, point.treeY * perspective, progress);
+    const radius = 2.1 + Math.cos(time * 1.8 + point.treeX) * .9;
+    paintLoginGlow(context, glint, x, y, radius * 7, radius * 7, .88);
+    context.fillStyle = "#fff5bd";
+    context.globalAlpha = .9;
     context.beginPath();
-    for (let index = 0; index < points.length; index += stride) {
-      const { x, z, radius, width, phase } = points[index];
-      const height = loginWaterHeight(x, z, radius, time);
-      const perspective = loginLens / (loginLens - z);
-      const shimmer = .52 + .48 * Math.sin(phase + time * 1.71) ** 2;
-      let pointX = centerX + x * perspective;
-      let pointY = loginRootY + (loginWaterEye - height) * perspective - loginWaterEye;
-      let visibility = 1;
-      if (hole) {
-        const point = bendLoginScenePoint(pointX, pointY, box, hole, phase / loginCircle);
-        if (point[2] < .035) continue;
-        [pointX, pointY, visibility] = point;
-      }
-      context.rect(pointX, pointY, width * perspective * shimmer * visibility,
-        (.44 + shimmer * .41) * perspective * visibility);
-    }
+    context.arc(x, y, radius, 0, loginCircle);
     context.fill();
   }
-
-  const crestStrength = strength * (1 - (hole?.unlit ?? 0));
-  if (crestStrength < .01) return;
-  const travel = time * 4.7 / loginCircle + .22;
-  const orbit = travel % 1;
-  const crestCount = geometry.crests.length;
-  const shift = Math.floor(travel) % crestCount;
-  const spacing = loginCircle / .137;
-  for (let index = 0; index < crestCount; index += 1) {
-    const radius = (index + orbit) * spacing;
-    const fade = loginUnit(radius / 22) * loginUnit(1 - radius / 423);
-    if (fade <= 0) continue;
-    let connected = false;
-    context.beginPath();
-    const ring = geometry.crests[(index - shift + crestCount) % crestCount];
-    for (let step = 0; step < ring.length; step += stride) {
-      const node = ring[step];
-      const x = node.cos * radius;
-      const z = node.sin * radius;
-      if (node.gap || z > 216 || z < -270) {
-        connected = false;
-        continue;
-      }
-      const height = loginWaterHeight(x, z, radius, time);
-      const perspective = loginLens / (loginLens - z);
-      const projectedX = centerX + x * perspective;
-      const projectedY = loginRootY + (loginWaterEye - height) * perspective - loginWaterEye;
-      if (connected) context.lineTo(projectedX, projectedY);
-      else context.moveTo(projectedX, projectedY);
-      connected = true;
-    }
-    context.strokeStyle = "#3d9cff";
-    context.globalAlpha = crestStrength * fade * .18;
-    context.lineWidth = 5.4;
-    context.stroke();
-    context.strokeStyle = "#6bc7ff";
-    context.globalAlpha = crestStrength * fade * .71;
-    context.lineWidth = 1.32;
-    context.stroke();
-  }
-}
-
-function loginPointerInfluence(dx, dy, strength, cubeMix) {
-  const radius = 93;
-  const influence = Math.max(0, 1 - (dx * dx + dy * dy) / (radius * radius));
-  return influence * influence * strength * (.52 - .28 * cubeMix);
-}
-
-function projectLoginCubePoint(x, y, z, camera, projection) {
-  const { cubeSin, cubeCos, pitchSin, pitchCos, centerX, offsetY, cubeBob } = camera;
-  const depth = z * cubeCos - x * cubeSin;
-  const turnedY = y * pitchCos - depth * pitchSin;
-  const turnedZ = y * pitchSin + depth * pitchCos;
-  const perspective = loginLens / (loginLens - turnedZ);
-  projection[0] = centerX + (x * cubeCos + z * cubeSin) * perspective;
-  projection[1] = loginRootY - loginCubeY + offsetY + cubeBob - turnedY * perspective;
-  projection[2] = turnedZ;
-  return projection;
-}
-
-function appendLoginCubeFieldSegment(context, box, hole, seed, x1, y1, x2, y2) {
-  const point = bendLoginScenePoint(x1, y1, box, hole, seed);
-  if (point[2] < .035) return;
-  const [startX, startY, startSize] = point;
-  bendLoginScenePoint(x2, y2, box, hole, seed);
-  if (point[2] < .035) return;
-  const dx = point[0] - startX;
-  const dy = point[1] - startY;
-  if (dx * dx + dy * dy > hole.maxSegmentSquared) return;
-  const inset = (1 - Math.min(startSize, point[2])) * .43;
-  context.moveTo(startX + dx * inset, startY + dy * inset);
-  context.lineTo(point[0] - dx * inset, point[1] - dy * inset);
-}
-
-function paintLoginCubeReflection(context, corners, edges, camera, time, strength, box, hole) {
-  const horizon = loginRootY + camera.offsetY * .33;
-  const glaze = context.createLinearGradient(0, horizon, 0, horizon + 66);
-  glaze.addColorStop(0, "#4389ff0d");
-  glaze.addColorStop(.19, "#64b6ff72");
-  glaze.addColorStop(.59, "#4179e94a");
-  glaze.addColorStop(1, "#305fff00");
-
-  context.beginPath();
-  for (const [start, end] of edges) {
-    // The Y bit is clear for all corners on the lower face.
-    if ((start | end) & 2) continue;
-    const [ax, ay] = corners[start];
-    const [bx, by] = corners[end];
-    for (let section = 0; section < 12; section += 1) {
-      if ((section + 2 * start) % 5 === 2) continue;
-      let firstX = 0;
-      let firstY = 0;
-      for (let tip = 0; tip <= 1; tip += 1) {
-        const length = .88 - (hole?.fragments ?? 0) * .38;
-        const fraction = (section + tip * length) / 12;
-        const x = loginMix(ax, bx, fraction);
-        const depth = (horizon - loginMix(ay, by, fraction)) * .43;
-        const wave = Math.sin(depth * .29 + x * .056 - time * 2.1);
-        const reflectedX = loginMix(camera.centerX, x, .91) + wave * (2.5 + depth * .13);
-        const reflectedY = loginReflectedWaterY(reflectedX, Math.max(0, depth), camera.centerX, horizon, time);
-        if (tip === 0) {
-          firstX = reflectedX;
-          firstY = reflectedY;
-          if (!hole) context.moveTo(firstX, firstY);
-        } else if (hole) {
-          const seed = (start * .226 + end * .114 + section * .618) % 1;
-          appendLoginCubeFieldSegment(context, box, hole, seed, firstX, firstY, reflectedX, reflectedY);
-        } else {
-          context.lineTo(reflectedX, reflectedY);
-        }
-      }
-    }
-  }
-  const pulled = hole?.unlit ?? 0;
-  context.strokeStyle = glaze;
-  context.lineWidth = 5.2;
-  context.globalAlpha = strength * .31 * (1 - pulled);
-  context.stroke();
-  context.lineWidth = 1.3;
-  context.globalAlpha = strength * .75 * (1 - pulled);
-  context.stroke();
-  if (pulled > 0) {
-    context.strokeStyle = "#5596ed";
-    context.lineWidth = 1.4;
-    context.globalAlpha = strength * pulled * .38;
-    context.stroke();
-  }
-}
-
-function traceLoginCubeFieldFace(context, corners, face, box, hole, seed) {
-  let visibility = 1;
-  let firstX;
-  let firstY;
-  let lastX;
-  let lastY;
-  for (let edge = 0; edge < face.length; edge += 1) {
-    const a = corners[face[edge]];
-    const b = corners[face[(edge + 1) % face.length]];
-    for (let step = 0; step < 6; step += 1) {
-      const t = step / 6;
-      const [x, y, size] = bendLoginScenePoint(loginMix(a[0], b[0], t), loginMix(a[1], b[1], t), box, hole, seed);
-      if (size < .035) return 0;
-      if (lastX === undefined) {
-        firstX = x;
-        firstY = y;
-        context.moveTo(x, y);
-      } else {
-        if ((x - lastX) ** 2 + (y - lastY) ** 2 > hole.maxSegmentSquared) return 0;
-        context.lineTo(x, y);
-      }
-      visibility = Math.min(visibility, size);
-      lastX = x;
-      lastY = y;
-    }
-  }
-  if ((firstX - lastX) ** 2 + (firstY - lastY) ** 2 > hole.maxSegmentSquared) return 0;
-  context.closePath();
-  return visibility;
-}
-
-function paintLoginCubeFieldFace(context, corners, face, strength, box, hole) {
-  const seed = (face[0] * .351 + face[1] * .264 + face[2] * .187) % 1;
-  const fragments = loginEase(loginUnit(hole.fragments * 2.6));
-  if (fragments < 1) {
-    context.beginPath();
-    const visibility = traceLoginCubeFieldFace(context, corners, face, box, hole, seed);
-    if (visibility > 0) {
-      context.globalAlpha = strength * (1 - fragments) * visibility;
-      context.fill();
-    }
-  }
-  if (fragments <= 0) return;
-  const a = corners[face[0]];
-  const b = corners[face[1]];
-  const c = corners[face[2]];
-  const d = corners[face[3]];
-  context.beginPath();
-  for (let row = 1; row < 6; row += 1) {
-    const t = row / 6;
-    const leftX = loginMix(a[0], d[0], t);
-    const leftY = loginMix(a[1], d[1], t);
-    const rightX = loginMix(b[0], c[0], t);
-    const rightY = loginMix(b[1], c[1], t);
-    for (let column = 1; column < 6; column += 1) {
-      const width = column / 6;
-      const point = bendLoginScenePoint(loginMix(leftX, rightX, width), loginMix(leftY, rightY, width),
-        box, hole, (seed + row * .348 + column * .618) % 1);
-      if (point[2] < .035) continue;
-      const size = 3.4 * point[2];
-      context.rect(point[0] - size * .5, point[1] - size * .5, size, size);
-    }
-  }
-  context.globalAlpha = strength * fragments * 2;
-  context.fill();
-}
-
-function traceLoginCubeEdge(context, a, b, light, box, hole, seed) {
-  let lastX;
-  let lastY;
-  const gap = (hole?.fragments ?? 0) * .3;
-  for (let step = 0; step <= 12; step += 1) {
-    const t = step / 12;
-    let x = loginMix(a[0], b[0], t);
-    let y = loginMix(a[1], b[1], t);
-    if (light.strength > .02) {
-      const dx = x - light.x;
-      const dy = y - light.y;
-      const influence = loginPointerInfluence(dx, dy, light.strength, 1);
-      x += (dx - dy * .72) * influence;
-      y += (dy + dx * .72) * influence;
-    }
-    if (!hole) {
-      context.lineTo(x, y);
-    } else if (step > 0) {
-      appendLoginCubeFieldSegment(context, box, hole, (seed + step * .618) % 1,
-        loginMix(lastX, x, gap), loginMix(lastY, y, gap), loginMix(x, lastX, gap), loginMix(y, lastY, gap));
-    }
-    lastX = x;
-    lastY = y;
-  }
-}
-
-function paintLoginCube(context, geometry, camera, light, time, strength, box, hole) {
-  if (strength <= 0) return;
-  const corners = geometry.vertices.map(([x, y, z]) => projectLoginCubePoint(x, y, z, camera, []));
-  const nearest = Math.max(...corners.map((corner) => corner[2]));
-
-  paintLoginCubeReflection(context, corners, geometry.edges, camera, time, strength, box, hole);
-  context.fillStyle = "#4b84df";
-  for (const face of geometry.faces) {
-    const [a, b, c] = face.map((index) => corners[index]);
-    const orientation = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-    if (orientation < 0) continue;
-    const highlight = strength * (orientation > 20_000 ? .059 : .024);
-    if (hole) {
-      paintLoginCubeFieldFace(context, corners, face, highlight, box, hole);
-      continue;
-    }
-    context.globalAlpha = highlight;
-    context.beginPath();
-    context.moveTo(a[0], a[1]);
-    for (const index of face.slice(1)) context.lineTo(corners[index][0], corners[index][1]);
-    context.closePath();
-    context.fill();
-  }
-
-  context.lineJoin = "round";
-  context.lineCap = "round";
-  for (const [start, end] of geometry.edges) {
-    const a = corners[start];
-    const b = corners[end];
-    const brightness = (.36 + .64 * loginUnit((Math.max(a[2], b[2]) + nearest) / (2 * nearest)))
-      * (.92 + .08 * Math.sin(time * 1.62 + (start + end) * 1.41));
-    context.beginPath();
-    if (light.strength > .02 || hole) {
-      // Sample the edge in camera space so nearby particles and their seam bend together.
-      traceLoginCubeEdge(context, a, b, light, box, hole, (start * .351 + end * .264) % 1);
-    } else {
-      context.moveTo(a[0], a[1]);
-      context.lineTo(b[0], b[1]);
-    }
-    context.strokeStyle = "#3265ff";
-    context.lineWidth = 10;
-    context.globalAlpha = strength * brightness * .25;
-    context.stroke();
-    context.strokeStyle = "#61bbff";
-    context.lineWidth = 3.2;
-    context.globalAlpha = strength * brightness * .49;
-    context.stroke();
-    context.strokeStyle = "#baddff";
-    context.lineWidth = 1.1;
-    context.globalAlpha = strength * brightness * .73;
-    context.stroke();
-  }
+  context.restore();
 }
 
 function paintLoginParticles(context, groups, box, scene, camera, glints, buffers) {
@@ -1150,6 +367,7 @@ export function setupLoginScene() {
   const mouse = window.matchMedia("(any-hover: hover) and (any-pointer: fine)");
   const compact = window.matchMedia("(max-width: 760px)");
   const geometry = createLoginGeometry();
+  let decorations;
   const inscription = createLoginInscription();
   const glow = createLoginGlow(["#c6fbffca", "#368bff7a", "#1840ff00"]);
   const haze = createLoginGlow(["#3051a267", "#17296842", "#080b2000"]);
@@ -1253,6 +471,10 @@ export function setupLoginScene() {
     paintLoginParticles(context, geometry.groups, box, { time, opening, cubeMix, cubeShape, scatter, fixed, light, interaction },
       camera, glints, buffers);
     context.globalCompositeOperation = "source-over";
+    if (decorations && !cubeShape && opening >= 1 && scatter < .04 && !hole && !interaction.bursts.length) {
+      paintTreeLights(context, box, camera, time, decorations.points, decorations.glow,
+        fixed ? 2 : elapsed - (decorations.started ??= elapsed));
+    }
     paintLoginInscription(context, inscription, buffers.inscription, box, camera, light, reveal, interaction);
     if (interaction.bursts.length || hole) {
       context.setTransform(ratioX, 0, 0, ratioY, 0, 0);
@@ -1278,14 +500,17 @@ export function setupLoginScene() {
     page.classList.add("is-login-entering");
   }
 
-  const hint = document.querySelector(".login-gesture-hint");
-  if (hint) {
-    hint.hidden = false;
-    hint.addEventListener("animationend", () => { hint.hidden = true; }, { once: true });
-  }
+  document.addEventListener("club:lights", () => {
+    decorations = decorations ? null : {
+      glow: createLoginGlow(["#fffbbe", "#ffc45899", "#ff773400"]),
+      points: geometry.groups.flatMap(group => group.points.filter((p, i) => i % 193 === 0 && p.treeY > 153)),
+    };
+    pendingPaint = true;
+    sync();
+  });
   function startMorph() {
-    if (hint) hint.hidden = true;
     cube = !cube;
+    document.dispatchEvent(new CustomEvent("club:cube", { detail: cube }));
     transitionStart = motion.matches ? elapsed : null;
     togglePending = false;
     pendingPaint = true;
@@ -1458,7 +683,7 @@ export function setupLoginScene() {
     press = {
       id: event.pointerId, x: event.clientX, y: event.clientY,
       pageX: event.pageX, pageY: event.pageY,
-      startedAt: performance.now() / 1000, canHold: event.pointerType === "mouse" && mouse.matches, held: false,
+      startedAt: performance.now() / 1000, canHold: event.pointerType === "touch" || mouse.matches, held: false,
     };
   }, pointerOptions);
   window.addEventListener("pointermove", (event) => {
@@ -1557,12 +782,8 @@ export function setupLoginScene() {
     resetHover();
   });
 
-  document.addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || event.key.toLowerCase() !== "k" || event.repeat || event.isComposing
-      || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
-      || !activePage || document.hidden || transitionStart !== null || togglePending) return;
-    const target = event.composedPath()[0];
-    if (target instanceof Element && (target.isContentEditable || target.closest("input, textarea, select"))) return;
+  function changeShape() {
+    if (!activePage || document.hidden || transitionStart !== null || togglePending) return;
     if (motion.matches && (openingPending || elapsed - openingStart < loginOpeningDuration)) {
       // Let the tree appear before scattering even when the shortcut is pressed on arrival.
       togglePending = true;
@@ -1570,6 +791,14 @@ export function setupLoginScene() {
       startMorph();
       sync();
     }
+  }
+  document.addEventListener("club:shape", changeShape);
+  document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.key.toLowerCase() !== "k" || event.repeat || event.isComposing
+      || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.composedPath()[0];
+    if (target instanceof Element && (target.isContentEditable || target.closest("input, textarea, select"))) return;
+    changeShape();
   });
 
   motion.addEventListener("change", () => {

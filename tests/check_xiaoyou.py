@@ -74,9 +74,13 @@ class GuideTests(unittest.TestCase):
 
     def setUp(self):
         self.addCleanup(patch.stopall)
-        patch.dict(os.environ, XIAOYOU_MODE="online", DEEPSEEK_API_KEY="test-deepseek",
+        patch.dict(os.environ, DEEPSEEK_API_KEY="test-deepseek",
                    DASHSCOPE_API_KEY="test-qwen", DASHSCOPE_WORKSPACE_ID="", no_proxy="127.0.0.1").start()
+        os.environ.pop("XIAOYOU_MODE", None)
+        for provider in xiaoyou.PROVIDERS.values():
+            os.environ.pop(provider.key_name + "_FILE", None)
         patch.object(xiaoyou, "_recent", {}).start()
+        patch.object(xiaoyou, "_quota", {}).start()
         for route, stub in self.stubs.items():
             stub.calls = []
             stub.code = 200
@@ -93,7 +97,13 @@ class GuideTests(unittest.TestCase):
         self.assertNotIn("test-qwen", str(result))
         return result
 
+    def check_status(self, available, exhausted=()):
+        headers, result = self.client.request("/api/guide/status", 200)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(result, {"online": bool(available), "providers": available, "exhausted": list(exhausted)})
+
     def test_protocol_and_context(self):
+        self.check_status(["qwen", "deepseek"])
         result = self.ask("怎样加入自由编程协会？")
         self.assertEqual((result["route"], result["source"], result["text"]), ("qwen", "model", "qwen 本地模拟回答"))
         self.assertEqual(result["link"]["href"], "about.html#join-detail")
@@ -111,6 +121,50 @@ class GuideTests(unittest.TestCase):
         self.assertEqual([m["role"] for m in body["messages"]], ["system", "user", "assistant", "user"])
         self.assertEqual(body["messages"][2]["content"], previous[0]["answer"])
         self.assertEqual(self.ask("协会平时有什么活动？", previous)["route"], "qwen")
+
+    def test_difficulty_and_followups(self):
+        self.assertEqual(self.ask("Python 是什么？")["route"], "qwen")
+        self.assertEqual(self.ask("什么是动态规划？")["route"], "qwen")
+        self.assertEqual(self.ask("Python 怎么安装？")["route"], "qwen")
+        self.assertEqual(self.ask("用 C 写个计算器")["route"], "deepseek")
+        task = "分析协会日常活动的优缺点，设计一个四周的训练计划"
+        self.assertEqual(self.ask(task)["route"], "deepseek")
+        prompt = self.stubs["deepseek"].calls[-1][2]["messages"][0]["content"]
+        self.assertIn("官网参考资料", prompt)
+        self.assertNotIn("算法思路", prompt)
+        previous = [{"question": task, "answer": "第一周先练习。"}]
+        self.assertEqual(self.ask("继续", previous)["route"], "deepseek")
+        self.assertEqual(self.ask("怎么加入协会？", previous)["route"], "qwen")
+        self.assertEqual(self.ask("帮我排查这段代码报错的原因")["route"], "deepseek")
+        self.assertEqual([len(stub.calls) for stub in self.stubs.values()], [4, 4])
+
+    def test_auto_no_keys_and_single_provider(self):
+        os.environ["DEEPSEEK_API_KEY"] = "  "
+        del os.environ["DASHSCOPE_API_KEY"]
+        self.check_status([])
+        result = self.ask("协会招新")
+        self.assertEqual(result["source"], "offline")
+        self.assertIsNone(result["model"])
+        self.assertIn("招新通知", result["text"])
+        self.assertTrue(all(not stub.calls for stub in self.stubs.values()))
+        os.environ["DASHSCOPE_API_KEY"] = "test-qwen"
+        self.check_status(["qwen"])
+        reply = self.ask("用 Python 实现二分查找")
+        self.assertEqual((reply["route"], reply["model"], reply["source"]), ("qwen", "qwen-flash", "model"))
+        body = self.stubs["qwen"].calls[0][2]
+        self.assertIn("算法思路", body["messages"][0]["content"])
+        self.assertIs(body["enable_thinking"], False)
+        self.assertFalse(self.stubs["deepseek"].calls)
+        del os.environ["DASHSCOPE_API_KEY"]
+        os.environ["DEEPSEEK_API_KEY"] = "test-deepseek"
+        self.check_status(["deepseek"])
+        reply = self.ask("怎样加入协会？")
+        self.assertEqual((reply["route"], reply["model"], reply["source"]), ("deepseek", "deepseek-flash", "model"))
+        self.assertEqual(reply["link"]["href"], "about.html#join-detail")
+        prompt = self.stubs["deepseek"].calls[0][2]["messages"][0]["content"]
+        self.assertIn("招新通知", prompt)
+        self.assertNotIn("算法思路", prompt)
+        self.assertEqual(len(self.stubs["qwen"].calls), 1)
 
     def test_current_competitions(self):
         with database(self.db_path) as db:
@@ -135,6 +189,89 @@ class GuideTests(unittest.TestCase):
         self.assertIn("O(log n)", reply["text"])
         self.assertTrue(all(not stub.calls for stub in self.stubs.values()))
 
+    def test_single_key_exhaustion_and_recovery(self):
+        os.environ["XIAOYOU_MODE"] = "online"  # Existing deployments also auto-select.
+        del os.environ["DEEPSEEK_API_KEY"]
+        qwen = self.stubs["qwen"]
+        normal = qwen.result
+        qwen.code = 403
+        qwen.result = {"error": {"code": "Arrearage", "message": "private-sample test-qwen"}}
+        with patch.object(xiaoyou, "monotonic", return_value=100) as clock:
+            result = self.ask("介绍一下二分查找")
+            self.assertEqual((result["source"], result["reason"]), ("fallback", "quota"))
+            self.assertEqual(result["exhausted"], ["qwen"])
+            self.assertIn("二分查找", result["text"])
+            self.check_status([], ["qwen"])
+            qwen.code, qwen.result = 200, normal
+            self.assertEqual(self.ask("你好")["reason"], "quota")
+            self.assertEqual(len(qwen.calls), 1)
+            clock.return_value += xiaoyou.QUOTA_PAUSE
+            self.check_status(["qwen"])
+            self.assertEqual(self.ask("你好")["source"], "model")
+        self.assertFalse(self.stubs["deepseek"].calls)
+
+    def test_quota_switch_then_both_exhausted(self):
+        os.environ["XIAOYOU_MODE"] = "auto"
+        qwen, deepseek = self.stubs["qwen"], self.stubs["deepseek"]
+        deepseek.code = 402
+        deepseek.result = {"error": {"message": "test-deepseek private-sample"}}
+        history = [{"question": "用 Python 写二分查找", "answer": "数组升序排列。"}]
+        result = self.ask("再举个例子", history)
+        self.assertEqual((result["source"], result["route"], result["reason"]), ("model", "qwen", "quota"))
+        self.assertEqual(result["exhausted"], ["deepseek"])
+        self.assertEqual(qwen.calls[0][2]["messages"], deepseek.calls[0][2]["messages"])
+        self.check_status(["qwen"], ["deepseek"])
+        self.assertEqual(self.ask("用 Python 写二分查找")["route"], "qwen")
+        self.assertEqual(len(deepseek.calls), 1)
+        qwen.code = 429
+        qwen.result = {"code": "Throttling.AllocationQuota", "message": "Free allocated quota exceeded."}
+        reply = self.ask("怎么加入协会？")
+        self.assertEqual((reply["source"], reply["reason"]), ("fallback", "quota"))
+        self.assertFalse(reply["online"])
+        self.assertEqual(reply["exhausted"], ["qwen", "deepseek"])
+        self.assertIn("招新通知", reply["text"])
+        self.check_status([], ["qwen", "deepseek"])
+        self.assertEqual(self.ask("你好")["reason"], "quota")
+        self.assertEqual((len(qwen.calls), len(deepseek.calls)), (3, 1))
+
+    def test_qwen_budget_switch_and_new_key(self):
+        qwen = self.stubs["qwen"]
+        qwen.code = 429
+        qwen.result = {"error": {"code": "BudgetLimitExceeded", "message": "private-sample"}}
+        result = self.ask("怎样加入协会？")
+        self.assertEqual((result["route"], result["source"], result["exhausted"]), ("deepseek", "model", ["qwen"]))
+        self.assertEqual(result["model"], "deepseek-flash")
+        self.check_status(["deepseek"], ["qwen"])
+        os.environ["DASHSCOPE_API_KEY"] = secrets.token_hex(12)
+        self.check_status(["qwen", "deepseek"])
+
+    def test_exhaustion_and_distinct_second_failure(self):
+        self.stubs["deepseek"].code = 402
+        self.stubs["qwen"].code = 429
+        reply = self.ask("用 Python 写二分查找")
+        self.assertEqual((reply["exhausted"], reply["reason"], reply["source"]), (["deepseek"], "busy", "fallback"))
+        self.assertIn("def search", reply["text"])
+        self.check_status(["qwen"], ["deepseek"])
+        for _ in range(10):
+            self.ask("你好")
+        self.assertEqual(self.ask("你好")["reason"], "busy")
+        self.assertEqual(len(self.stubs["qwen"].calls), 11)
+        self.assertEqual(len(self.stubs["deepseek"].calls), 1)
+
+    def test_throttling_is_not_exhaustion(self):
+        qwen = self.stubs["qwen"]
+        qwen.code = 429
+        for response in [{"code": "Throttling.RateQuota"}, {"code": "Throttling.AllocationQuota"},
+                         {"error": {"type": "insufficient_quota", "message": "Token rate limit exceeded"}},
+                         {"error": "private-sample"}, []]:
+            qwen.result = response
+            reply = self.ask("你好")
+            self.assertEqual((reply["source"], reply["reason"], reply["exhausted"]), ("fallback", "busy", []))
+        self.check_status(["qwen", "deepseek"])
+        self.assertFalse(self.stubs["deepseek"].calls)
+        qwen.result = {"error": {"type": "insufficient_quota"}}
+        self.assertEqual(self.ask("你好")["exhausted"], ["qwen"])
+
     def test_auth_input_and_limits(self):
         path = "/api/guide/chat"
         Client(self.site.server_port).request(path, 401, {"question": "你好"})
@@ -147,8 +284,6 @@ class GuideTests(unittest.TestCase):
         self.assertTrue(all(not stub.calls for stub in self.stubs.values()))
 
     def test_safe_fallback(self):
-        del os.environ["DEEPSEEK_API_KEY"]
-        self.assertEqual(self.ask("Python")["reason"], "unconfigured")
         stub = self.stubs["qwen"]
         for status, reason in [(401, "auth"), (429, "busy"), (503, "unavailable"), (307, "unavailable")]:
             stub.code = status
@@ -165,7 +300,7 @@ class GuideTests(unittest.TestCase):
             self.assertEqual(self.ask("你好")["reason"], "timeout")
         self.assertFalse(self.stubs["deepseek"].calls)
 
-    def test_quota(self):
+    def test_account_rate_limit(self):
         for _ in range(12):
             self.assertEqual(self.ask("你好")["source"], "model")
         self.assertEqual(self.ask("你好")["reason"], "busy")

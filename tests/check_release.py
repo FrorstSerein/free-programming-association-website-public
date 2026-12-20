@@ -58,6 +58,9 @@ def process_ready(command, env, port, log):
 
 
 def offline_app():
+    if os.name == "nt" and "TEST_SITE_PACKAGES" in os.environ:
+        import site
+        site.addsitedir(os.environ["TEST_SITE_PACKAGES"])
     # The real API and gateway run unchanged. Capture delivery in the isolated test directory.
     import registration
     from association_api import create_app
@@ -91,6 +94,7 @@ def serve_api(directory, public_origin=None, registration_open=True):
     if os.name == "nt" and sys.prefix != sys.base_prefix:
         # Use the interpreter directly so terminating it also closes SQLite and log handles.
         executable = sys._base_executable
+        environment["TEST_SITE_PACKAGES"] = sysconfig.get_path("purelib")
         environment["PYTHONPATH"] = os.pathsep.join(filter(None, [
             sysconfig.get_path("purelib"), os.environ.get("PYTHONPATH"),
         ]))
@@ -124,6 +128,46 @@ def chunked_limit(port, host, size, expected):
         assert ("error" in payload) == (expected == 413)
     finally:
         with_connection.close()
+
+
+def binary_transfer(client, host, origin):
+    # Include byte values outside UTF-8, several SQLCipher chunks, and a replay.
+    data = bytes(range(256)) * 1025
+    fields = {"kind": "resource", "title": "跨块上传", "category": "算法训练",
+              "attachment": {"name": "资料.txt", "data": len(data)}}
+    metadata = json.dumps(fields, ensure_ascii=False).encode()
+    body = len(metadata).to_bytes(4, "big") + metadata + data
+    headers = {"Host": host, "Origin": origin, "Cookie": client.session,
+               "Content-Type": "application/octet-stream", "Idempotency-Key": secrets.token_hex(16)}
+
+    def send(raw, expected):
+        conn = HTTPConnection(LOOPBACK, client.port, timeout=10)
+        try:
+            conn.request("POST", "/api/entries", raw, headers)
+            res = conn.getresponse()
+            result = json.loads(res.read())
+            assert res.status == expected, (res.status, result)
+            return result, res.getheader("Idempotency-Replayed")
+        finally:
+            conn.close()
+
+    send(body[:-1], 400)
+    send(body + b"x", 400)
+    result, replay = send(body, 201)
+    assert not replay and send(body, 201) == (result, "true")
+    send(body[:-1] + b"x", 409)
+    path = f"/api/attachments/{result['id']}"
+    conn = HTTPConnection(LOOPBACK, client.port, timeout=10)
+    try:
+        conn.request("HEAD", path, headers=headers)
+        res = conn.getresponse()
+        assert res.status == 200 and int(res.getheader("Content-Length")) == len(data) and not res.read()
+        conn.request("GET", path, headers=headers)
+        assert conn.getresponse().read(100) == data[:100]  # early cancellation
+    finally:
+        conn.close()
+    assert client.request(path, 200, Host=host)[1] == data
+    Client(client.port).request(path, 401, Host=host)
 
 
 def check_gateway(directory, gateway):
@@ -164,6 +208,7 @@ def check_gateway(directory, gateway):
         assert contents == b"file from isolated test"
         assert headers["Content-Disposition"].startswith("attachment; filename*=UTF-8''")
         assert headers["Cache-Control"] == "no-store" and "frame-ancestors" in headers["Content-Security-Policy"]
+        binary_transfer(client, host, public_origin)
         direct.session = client.session
         _, session = direct.request("/api/session", 200, Host=host)
         assert session["user"]["username"] == credentials["username"]

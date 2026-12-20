@@ -25,11 +25,12 @@ defineExpose({ focus });
 
 <template>
   <form class="admin-search" role="search" :aria-label="label" @submit.prevent>
-    <label :for="id">{{ label }}</label>
+    <label class="sr-only" :for="id">{{ label }}</label>
     <div class="admin-search-controls">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 5.5 5.5"/></svg>
       <input :id="id" ref="input" v-model="query" type="search" autocomplete="off"
         :aria-controls="controls" :placeholder="placeholder">
-      <button type="button" class="button button-outline" :disabled="!query" @click="clear">清除</button>
+      <button v-show="query" type="button" class="clear-search" :aria-label="'清除' + label" @click="clear">×</button>
     </div>
     <p class="sr-only" role="status">{{ announcement }}</p>
   </form>

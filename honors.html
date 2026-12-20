@@ -7,6 +7,7 @@
   <title>荣誉成果 · 自由编程协会</title>
   <link rel="icon" href="assets/association-logo-144.png" type="image/png">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="home.css">
   <script src="script.js" defer></script>
   <link rel="stylesheet" href="xiaoyou.css">
   <script type="module" src="xiaoyou.js"></script>
@@ -30,14 +31,15 @@
       </nav>
       <nav class="header-actions" aria-label="会员入口">
         <a class="button button-outline header-portal" href="member.html#forum">会员社区</a>
-        <a class="button button-outline header-portal" href="member.html">个人中心</a>
+        <a class="button button-outline header-portal home-account" href="member.html" aria-label="个人中心"><span data-icon="user"></span><span class="account-text">个人中心</span></a>
       </nav>
     </div>
   </header>
 
   <main id="main" class="archive" tabindex="-1">
     <section class="hero archive-hero" id="home" tabindex="-1" aria-labelledby="page-title">
-      <div class="shell archive-hero-copy" data-reveal>
+      <div class="shell archive-hero-copy">
+        <p class="school-label">示例高校 · 自由编程协会</p>
         <h1 id="page-title">荣誉成果</h1>
         <dl class="honor-totals" aria-label="协会累计成果">
           <div><dt>国家级奖项</dt><dd>14<span> 项</span></dd></div>
@@ -45,8 +47,12 @@
           <div><dt>软件著作权</dt><dd>16<span> 项</span></dd></div>
         </dl>
       </div>
-      <div class="directory-art award-art photo-frame">
-        <svg viewBox="0 0 440 300" aria-hidden="true" fill="none">
+      <div class="award-art">
+        <div class="award-orbit" aria-hidden="true"></div>
+        <div class="award-stand" aria-hidden="true"></div>
+        <div class="award-stage" aria-hidden="true"></div>
+        <button type="button" class="discovery-key prize-key" aria-label="荣誉奖杯"></button>
+        <svg viewBox="0 0 440 300" preserveAspectRatio="none" aria-hidden="true" fill="none">
           <defs>
             <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
               <stop stop-color="#d29d4f"/><stop offset=".3" stop-color="#fff2be"/><stop offset=".62" stop-color="#e6b463"/><stop offset="1" stop-color="#ffe6a2"/>
@@ -67,6 +73,7 @@
           <path fill="url(#metal)" d="m220 96 7 15 16 3-12 12 3 16-14-8-14 8 3-16-12-12 16-3z M220 32l4 10 11 4-11 3-4 11-4-11-11-3 11-4Z"/>
         </svg>
       </div>
+      <canvas class="cover-light" aria-hidden="true"></canvas>
     </section>
 
     <section class="section archive-section" id="honors-detail" tabindex="-1" aria-labelledby="honors-detail-title">

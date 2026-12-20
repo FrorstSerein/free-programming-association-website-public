@@ -1,15 +1,6 @@
 const maxFileSize = 8 * 1024 * 1024;
 const maxImageSize = 4 * 1024 * 1024;
 
-function readFile(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener("load", () => resolve(reader.result.split(",", 2)[1]), { once: true });
-    reader.addEventListener("error", () => reject(new Error("读取文件失败，请重新选择。")), { once: true });
-    reader.readAsDataURL(file);
-  });
-}
-
 export function individualFile(file) {
   return { name: file.name, directory: false, files: [{ path: file.name, file }] };
 }
@@ -63,11 +54,11 @@ export async function droppedAttachments(transfer) {
   return attachments;
 }
 
-async function encodeFile({ file, path }, key = "name") {
-  return { [key]: path, data: await readFile(file) };
+function filePart({ file, path }, key = "name") {
+  return { [key]: path, data: file };
 }
 
-export async function encodeImages(selections) {
+export function selectedImages(selections) {
   const files = selections.flatMap((selection) => selection.files);
   if (files.some(({ file }) => file.size === 0 || file.size > maxImageSize)) {
     throw new Error("图片需大于 0 字节，且每张不超过 4 MB。");
@@ -75,19 +66,21 @@ export async function encodeImages(selections) {
   if (files.reduce((total, { file }) => total + file.size, 0) > maxFileSize) {
     throw new Error("同批图片总大小上限为 8 MB。");
   }
-  const images = [];
-  for (const file of files) images.push(await encodeFile(file));
-  return images;
+  return files;
 }
 
-export async function encodeResource(selections) {
+export function encodeImages(selections) {
+  return selectedImages(selections).map(item => filePart(item));
+}
+
+export function encodeResource(selections) {
   if (!selections.length) throw new Error("请先选择要上传的文件或文件夹。");
   if (selections.length === 1 && !selections[0].directory) {
     const item = selections[0].files[0];
     if (item.file.size === 0 || item.file.size > maxFileSize) {
       throw new Error("文件需大于 0 字节，且不超过 8 MB。");
     }
-    return encodeFile(item);
+    return filePart(item);
   }
   const selectedPaths = new Set();
   for (const { name, directory, files } of selections) {
@@ -103,7 +96,6 @@ export async function encodeResource(selections) {
     zipSize += file.size + 76 + 2 * encoder.encode(path).length;
     if (zipSize > maxFileSize) throw new Error("资料打包后的大小上限为 8 MB。");
   }
-  const items = [];
-  for (const file of files) items.push(await encodeFile(file, "path"));
+  const items = files.map(file => filePart(file, "path"));
   return selections.length === 1 ? { files: items } : { bundle: true, items };
 }

@@ -7,6 +7,7 @@ name = "association-gateway"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "futures-util",
  "http-body-util",
  "hyper-util",
  "percent-encoding",

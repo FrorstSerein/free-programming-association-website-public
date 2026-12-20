@@ -1,6 +1,6 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, contextmanager, redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 from io import BytesIO, StringIO
@@ -10,16 +10,17 @@ from pathlib import Path
 import re
 import runpy
 import secrets
-import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urlencode, urlsplit
 from zipfile import ZipFile
 
 
 SITE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SITE))
+from association import database
 PYTHON = [sys.executable, "-B", "-X", "utf8", str(SITE / "preview.py")]
 COOKIE = "association_session"
 COMMAND_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -167,6 +168,11 @@ def check_site_content(administrator, member, anonymous, photo):
     for page in ("/index.html", "/about.html"):
         _, before = member.request(page, 200)
         assert "100 余名".encode() in before
+        if page == "/index.html":
+            assert b'home.css?v=' in before and b'home.js?v=' in before
+            assert b'href="activities.html#activity-dfs"' in before
+            for direction in ("featured", "intro", "contest", "ai"):
+                assert before.count(f'data-stories="{direction}"'.encode()) == 1
     for bad_value in (-1, True, 4.5, "118", None, 9_007_199_254_740_992):
         administrator.request(count_endpoint, 400, {"count": bad_value})
     administrator.request(count_endpoint, 200, {"count": 0})
@@ -191,12 +197,19 @@ def check_site_content(administrator, member, anonymous, photo):
     assert f'id="honor-{honor_id}"'.encode() in honors and "新荣誉内容".encode() in honors
     assert "新活动".encode() not in honors
     image = f"/api/site-images/{activity_id}"
+    _, home = member.request("/index.html", 200)
+    link = f'href="activities.html#activity-{activity_id}"'.encode()
+    assert link in home and f'src="{image}"'.encode() in home
+    assert "新活动 &lt;检验&gt;".encode() in home and "新荣誉内容".encode() not in home
+    assert b"&lt;script&gt;alert(1)&lt;/script&gt;" in home and b"<script>alert(1)</script>" not in home
     anonymous.request(image, 401)
     headers, fetched = member.request(image, 200)
     assert fetched == photo and headers["Content-Type"] == "image/webp" and headers["Cache-Control"] == "no-store"
     _, updated = administrator.request(f"{endpoint}/{activity_id}", 200, {"action": "delete-image", "image_id": 0})
     assert updated["record"]["images"] == []
     member.request(image, 404)
+    _, home = member.request("/index.html", 200)
+    assert link in home and image.encode() not in home
     _, state = administrator.request(endpoint, 200)
     for record in state["records"]:
         if record["anchor"] == "activity-dfs":
@@ -209,6 +222,8 @@ def check_site_content(administrator, member, anonymous, photo):
         if record["anchor"] == "activity-dfs" or record["id"] in {activity_id, honor_id}:
             administrator.request(f"{endpoint}/{record['id']}", 200, {"action": "delete"})
     administrator.request(f"{endpoint}/{activity_id}", 404, {"action": "delete"})
+    _, home = member.request("/index.html", 200)
+    assert link not in home and b"activities.html#activity-dfs" not in home
     member.request(image, 404)
     return image
 
@@ -290,8 +305,16 @@ def check_multiple_attachments(administrator, member, reader, anonymous, post, r
     ))
     assert reader.request(urls[1], 200)[1] == second_photo
     anonymous.request(urls[1], 401)
+    image_search = "/api/entries?kind=post&q=SECOND.webp"
+    assert [row["id"] for row in reader.request(image_search, 200)[1]["entries"]] == [post_id]
+    # A match on multiple filenames must not duplicate the post or advance the cursor twice.
+    images_page = reader.request("/api/entries?kind=post&q=.webp&limit=2", 200)[1]
+    assert len(images_page["entries"]) == 2 and images_page["next"] is None
+    assert [row["id"] for row in images_page["entries"]].count(post_id) == 1
     moderation = f"/api/admin/entries/{post_id}"
     administrator.request(moderation, 200, {"action": "hide"})
+    assert reader.request(image_search, 200)[1]["entries"] == []
+    assert member.request(image_search + "&scope=mine", 200)[1]["entries"][0]["id"] == post_id
     reader.request(urls[1], 404)
     assert member.request(urls[1], 200)[1] == second_photo
     administrator.request(moderation, 200, {"action": "restore"})
@@ -348,14 +371,48 @@ def check_batch_accounts(directory, server, password, post):
         assert pulse["usage"][str(user_id)]["online"] == 1
         unrelated.request("/api/session/heartbeat", 403, {"monitor": True})
         assert first.entries(scope="mine")[0]["id"] == post_id
-        with closing(sqlite3.connect(directory / "association.sqlite3")) as db:
+        with database(directory / "association.sqlite3") as db:
             rows = db.execute("""
-                SELECT username, role, salt, password FROM users
+                SELECT member_name(username_box) AS username, role, salt, password FROM users
                 WHERE role = 'admin' ORDER BY username
             """).fetchall()
         assert [row[0] for row in rows] == [f"demo{number:03}" for number in range(1, 9)]
-        assert all(row[1] == "admin" and len(row[2]) == 16 and len(row[3]) == 32 for row in rows)
+        assert all(row[1] == "admin" and len(row[2]) == 16 and len(row[3]) == 33 and row[3][0] == 1 for row in rows)
         assert len({row[2] for row in rows}) == len({row[3] for row in rows}) == 8
+
+
+def check_other_categories(directory, member, reader, administrator, resource):
+    endpoint = "/api/entries"
+    post = {"kind": "post", "category": "其他", "title": "交流", "body": "分类检查"}
+    member.request(endpoint, 400, {**post, "category": "其他资料"})
+    member.request(endpoint, 400, {**resource, "category": "协会日常"})
+    post_id = member.request(endpoint, 201, post)[1]["id"]
+    old_id = member.request(endpoint, 201, {**resource, "category": "其他资料"})[1]["id"]
+    new_id = member.request(endpoint, 201, {**resource, "category": "其他"})[1]["id"]
+    # Keep a pre-update row in the disposable database as well as a new submission.
+    with database(directory / "association.sqlite3") as db:
+        db.execute("UPDATE entries SET category='其他资料' WHERE id=?", (old_id,))
+
+    def matching(kind, category="其他"):
+        query = urlencode({"kind": kind, "category": category})
+        rows = reader.request(f"{endpoint}?{query}", 200)[1]["entries"]
+        assert all(row["category"] == "其他" for row in rows)
+        return [row["id"] for row in rows]
+
+    assert matching("post") == [post_id]
+    assert matching("resource") == matching("resource", "其他资料") == [new_id, old_id]
+    mine = endpoint + "?" + urlencode({"kind": "all", "scope": "mine", "category": "其他",
+                                      "order": "oldest", "limit": 2})
+    page = member.request(mine, 200)[1]
+    assert [row["id"] for row in page["entries"]] == [post_id, old_id] and page["next"] == old_id
+    last = member.request(mine + f"&before={old_id}", 200)[1]
+    assert [row["id"] for row in last["entries"]] == [new_id] and last["next"] is None
+    assert reader.request(mine, 200)[1]["entries"] == []
+    assert post_id not in {entry["id"] for entry in reader.entries(scope="projects")}
+    administrator.request(f"/api/admin/entries/{old_id}", 200, {"action": "hide"})
+    assert matching("resource") == [new_id]
+    for entry_id in (post_id, old_id, new_id):
+        administrator.request(f"/api/admin/entries/{entry_id}", 200, {"action": "delete"})
 
 
 def check_preview(directory, server=serve):
@@ -401,6 +458,23 @@ def check_preview(directory, server=serve):
         anonymous.request("/preview.py", 404)
         anonymous.request("/site-content-seed.json", 404)
         anonymous.request("/.preview-data/association.sqlite3", 404)
+        headers, lost = anonymous.request("/missing/game", 404, Accept="text/html")
+        assert headers["Content-Type"].startswith("text/html") and b'/lost.js?v=' in lost
+        assert b'class="game" hidden' in lost and b'/assets/xiaoyou.webp' not in lost
+        anonymous.request("/assets/xiaoyou.webp", 401)
+        anonymous.request("/assets/xiaoyou-poses.webp", 401)
+        anonymous.request("/photo-dialog.js", 200)
+        anonymous.request("/404.html", 404)
+        for asset in ("discover.js", "secret-input.js", "night-sky.js", "discover-panels.js", "discover-art.js",
+                      "login-geometry.js", "discover.css", "corner-scenes.js", "lost.css", "lost.js",
+                      "home.css", "home.js", "member.css", "admin.css", "training.css", "training.js", "achievements.js", "api-client.js", "guide-events.js",
+                      "reconstruct.js", "snake.css", "snake.js", "snake-art.js"):
+            anonymous.request("/" + asset, 200)
+        for module in ("practice.py", "practice_puzzles.py", "training.py", "vjudge_import.py",
+                       "key_manager.py", "secure_db.py", "key_vault.py", "migrate_database.py", "service_secrets.py",
+                       "compose.yaml", "Dockerfile", "ops/Caddyfile.compose",
+                       ".preview-data/xiaoyou.vault", ".preview-data/association.sqlite3.dpapi"):
+            anonymous.request("/" + module, 404)
 
         member = Client(port)
         credentials = {"username": "test-member", "password": password}
@@ -408,7 +482,7 @@ def check_preview(directory, server=serve):
         member.request("/api/register", 400, credentials)
         _, registration = register(member, directory, {**credentials, "role": "admin"})
         assert registration["user"]["role"] == "member"
-        assert member.request("/api/guide/status", 200)[1] == {"online": False}
+        assert member.request("/api/guide/status", 200)[1] == {"online": False, "providers": [], "exhausted": []}
         for text, provider in (("如何入会", "qwen"), ("用 Python 写二分查找", "deepseek")):
             _, answer = member.request("/api/guide/chat", 200, {"question": text})
             assert answer["source"] == "offline" and answer["route"] == provider and answer["text"]
@@ -416,6 +490,12 @@ def check_preview(directory, server=serve):
         assert dashboard == member.request("/member.html", 200)[1] and b'data-page="member"' in dashboard
         assert headers["Cache-Control"] == "no-store"
         assert b'site-build/portal.js?v=' in dashboard
+        assert b'member.css?v=' in dashboard and b'training.css?v=' in dashboard and b'training.js?v=' in dashboard
+        assert b'data-explorer' not in dashboard and b'#discoveries' not in dashboard
+        _, lost = member.request("/missing.html", 404)
+        assert b'class="game" hidden' in lost and b'/assets/xiaoyou.webp' in lost
+        headers, missing = member.request("/api/missing", 404, Accept="text/html")
+        assert headers["Content-Type"].startswith("application/json") and "error" in missing
         for width in (960, 1440, 1920, 2560):
             hero = f"/assets/carousel/home-campus-aerial-{width}.webp"
             anonymous.request(hero, 401)
@@ -508,6 +588,11 @@ def check_preview(directory, server=serve):
         assert admin["user"]["role"] == "admin"
         _, admin_html = administrator.request("/admin.html", 200)
         assert b'id="account-admin"' in admin_html
+        assert b'admin.css?v=' in admin_html
+        # Direct links can target any module. Only the requested module is revealed at startup.
+        sections = re.findall(rb'<section id="([^"]+)" data-admin-section [^>]*hidden>', admin_html)
+        assert len(sections) == 5 and all(b'href="#' + section + b'"' in admin_html for section in sections)
+        assert b'training.css?v=' in admin_html and b'training.js?v=' in admin_html
         _, directory_data = administrator.request("/api/admin/accounts", 200)
         assert directory_data["currentId"] == admin["user"]["id"]
         assert {row["role"] for row in directory_data["accounts"]} == {"admin", "member"}
@@ -521,7 +606,23 @@ def check_preview(directory, server=serve):
         })
         works = reader.request("/api/entries?kind=post&scope=projects&limit=1", 200)[1]
         assert [item["id"] for item in works["entries"]] == [post_id] and works["next"] is None
+        by_author = reader.request("/api/entries?kind=post&q=TEST-MEMBER&limit=1", 200)[1]
+        assert [item["id"] for item in by_author["entries"]] == [post_id]
+        category = urlencode({"category": "项目实践", "q": "测试内容"})
+        matched = reader.request("/api/entries?kind=post&" + category, 200)[1]
+        assert [item["id"] for item in matched["entries"]] == [post_id]
+        assert reader.request("/api/entries?kind=post&scope=mine&" + category, 200)[1]["entries"] == []
+        assert not reader.request("/api/entries?kind=post&q=%25", 200)[1]["entries"]
+        reader.request("/api/entries?order=invalid", 400)
+        reader.request("/api/entries?category=invalid", 400)
+        ascending = "/api/entries?kind=post&order=oldest&limit=1"
+        oldest = reader.request(ascending, 200)[1]
+        assert oldest["next"] == post_id
+        newer = reader.request(ascending + f"&before={post_id}", 200)[1]
+        assert [item["id"] for item in newer["entries"]] == [discussion["id"]]
+        assert newer["next"] is None
         administrator.request(f"/api/admin/entries/{discussion['id']}", 200, {"action": "delete"})
+        check_other_categories(directory, member, reader, administrator, resource)
         check_competitions(administrator, member, anonymous)
         first = member.request("/api/entries?kind=all&scope=mine&limit=2", 200)[1]
         assert len(first["entries"]) == 2 and first["next"] == first["entries"][-1]["id"]
@@ -583,7 +684,7 @@ def check_preview(directory, server=serve):
         for entry_id in (batch_id, bundle_id):
             administrator.request(f"/api/admin/entries/{entry_id}", 200, {"action": "delete"})
         reader.request(batch_images[1], 404)
-        with closing(sqlite3.connect(directory / "association.sqlite3")) as db:
+        with database(directory / "association.sqlite3") as db:
             assert db.execute("SELECT count(*) FROM entry_images WHERE entry_id = ?", (batch_id,)).fetchone()[0] == 0
             assert db.execute("SELECT count(*) FROM site_content_images").fetchone()[0] == 0
         assert reader.entries("resource")[0]["id"] == resource_id

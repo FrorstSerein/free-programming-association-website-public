@@ -1,0 +1,50 @@
+.award-pop {
+  pointer-events: none;
+  position: fixed;
+  inset: max(16px, env(safe-area-inset-top)) 0 auto;
+  z-index: 30;
+  width: min(400px, 96vw);
+  aspect-ratio: 10 / 3;
+  margin-inline: auto;
+  color: #b5eaff;
+  text-align: center;
+  line-height: 1;
+}
+/* Feather the backdrop separately so the final lettering stays sharp. */
+.award-pop::before {
+  content: "";
+  position: absolute;
+  inset: -16px max(-25%, 50% - 50vw) -28px;
+  background: radial-gradient(ellipse at 50% 72%, #1a5080, #0b2b4e 63%, #20568b);
+  backdrop-filter: blur(10px);
+  mask-image: radial-gradient(ellipse closest-side, #000 25%, #000000f5 38%, #000000d6 51%,
+    #00000096 65%, #00000047 78%, #00000012 90%, transparent 100%);
+}
+.award-pop canvas, .award-pop > div { position: absolute; inset: 0; width: 100%; height: 100%; }
+.award-pop canvas { mask-image: radial-gradient(ellipse closest-side, #000 74%, transparent); }
+.award-pop .award-sky {
+  inset: -16px auto auto 50%;
+  transform: translateX(-50%);
+  width: min(150%, 100vw);
+  height: calc(100% + 44px);
+  mask-image: radial-gradient(ellipse closest-side, #000 68%, transparent);
+}
+.award-pop > div { text-shadow: 0 1px 5px #04182b; }
+.award-pop :is(span,strong,small) { position: absolute; left: 0; right: 0; transform: translateY(-50%); }
+.award-pop span { top: 22.5%; font-size: min(4.08vw,17px); font-weight: 600; }
+.award-pop strong { top: 51.67%; color: #ffdf85; font-size: min(7.68vw,32px); text-shadow: 0 1px 5px #071b36, 0 0 16px #ffb64766; }
+.award-pop small { top: 81%; color: #e1efff; font-size: min(3.5vw,14px); }
+.award-pop > div::before, .award-pop > div::after {
+  content: "✦";
+  position: absolute;
+  top: 42%;
+  color: #ffda75;
+  font-size: min(5vw,21px);
+  text-shadow: 0 0 5px #554013, 0 0 16px #ffd36b;
+}
+.award-pop > div::before { left: 11%; }
+.award-pop > div::after { right: 11%; }
+@media (prefers-reduced-motion: no-preference) {
+  .award-pop { animation: award-enter .44s var(--motion); }
+  @keyframes award-enter { from { transform: translateY(-12px) scale(.95); opacity: 0; } }
+}

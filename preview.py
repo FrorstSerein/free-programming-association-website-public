@@ -61,10 +61,18 @@ class PreviewHandler(BaseHTTPRequestHandler):
             for name, value in result.headers.items():
                 self.send_header(name, value)
             self.end_headers()
-            if self.command != "HEAD" and result.data:
+            if result.stream is not None:
+                self.close_connection = True
+                for chunk in result.stream:
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            elif self.command != "HEAD" and result.data:
                 self.wfile.write(result.data)
         except CLIENT_DISCONNECTS:
             pass
+        finally:
+            if result.stream is not None:
+                result.stream.close()
 
     do_GET = do_HEAD = do_POST = handle_request
 

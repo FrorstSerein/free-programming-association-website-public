@@ -1,3 +1,5 @@
+import { guideEvents, typewriter } from "./guide-events.js";
+
 const icons = {
   close: "M6 6l12 12M18 6 6 18",
   rotate: "M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5m-5 4a8 8 0 0 0 14 4l2-2m0 5v-5h-5",
@@ -30,7 +32,7 @@ const topics = [
 
 const guide = document.createElement("div");
 guide.className = "xy-guide";
-const portrait = '<img src="assets/xiaoyou.png" width="1024" height="1536" alt="" decoding="async" fetchpriority="low">';
+const portrait = '<img src="assets/xiaoyou.webp" width="576" height="864" alt="" decoding="async" fetchpriority="low">';
 guide.innerHTML = `
   <div class="xy-dock">
     <button type="button" id="xy-launch" class="xy-launch" aria-label="问问小由" aria-haspopup="dialog" aria-controls="xy-panel" aria-expanded="false">
@@ -47,7 +49,7 @@ guide.innerHTML = `
       <div class="xy-brand" tabindex="-1" autofocus><img src="assets/association-logo-144.png" width="25" height="25" alt="">自由编程协会</div>
       <div class="xy-greeting">你好，<br>我是<em>小由</em><span aria-hidden="true">✦</span></div>
       <div class="xy-figure">${portrait}</div>
-      <span class="xy-face" aria-hidden="true"><img width="1536" height="1024" alt="" decoding="async"></span>
+      <span class="xy-face" aria-hidden="true"><img width="1344" height="896" alt="" decoding="async"></span>
       <button type="button" class="xy-dismiss" aria-label="关闭小由对话">${icon("close")}</button>
     </div>
     <div class="xy-start">
@@ -59,6 +61,7 @@ guide.innerHTML = `
     </div>
     <div class="xy-log" role="log" aria-label="对话记录" aria-live="polite" tabindex="0" hidden></div>
     <button type="button" class="xy-again" hidden>${icon("rotate")} 重新提问</button>
+    <button type="button" class="xy-again xy-stop" hidden>${icon("close")} 停止生成</button>
     <form class="xy-compose">
       <textarea rows="1" maxlength="2000" enterkeyhint="send" aria-label="向小由提问" autocomplete="off" placeholder="问问协会，或粘贴一段代码…" spellcheck="false"></textarea>
       <button type="submit" aria-label="发送" disabled>${icon("send")}</button>
@@ -76,6 +79,9 @@ const log = find(".xy-log");
 const input = find("textarea");
 const submit = find("[type=submit]");
 const again = find(".xy-again");
+const stop = find(".xy-stop");
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let activeRequest;
 const faces = find(".xy-face img");
 let offset = 0;
 let pending = false;
@@ -89,12 +95,18 @@ function setFolded(folded) {
   fold.title = folded ? "展开小由" : "将小由收至右侧";
   fold.setAttribute("aria-label", fold.title);
 }
-let initiallyFolded = false;
-try { initiallyFolded = localStorage.getItem(dockKey) === "1"; } catch { /* Private browsing. */ }
-setFolded(initiallyFolded);
+// Leave the reading and practice column clear until the visitor chooses a position.
+const compactDock = matchMedia(document.body.matches(".home-page, .honors-page") ? "(max-width: 1579px)" : "(max-width: 980px)");
+let dockPreference = null;
+try { dockPreference = localStorage.getItem(dockKey); } catch { /* Private browsing. */ }
+setFolded(dockPreference === null ? compactDock.matches : dockPreference === "1");
+compactDock.addEventListener("change", () => {
+  if (dockPreference === null) setFolded(compactDock.matches);
+});
 fold.addEventListener("click", () => {
   setFolded(!launch.inert);
-  try { localStorage.setItem(dockKey, launch.inert ? "1" : "0"); } catch { /* Still works on this page. */ }
+  dockPreference = launch.inert ? "1" : "0";
+  try { localStorage.setItem(dockKey, dockPreference); } catch { /* Still works on this page. */ }
   if (!launch.inert) launch.focus({ preventScroll: true });
 });
 
@@ -138,7 +150,8 @@ function bubble(kind, text) {
 
 function syncInput() {
   submit.disabled = pending || !input.value.trim();
-  again.disabled = pending;
+  again.hidden = log.hidden || pending;
+  stop.hidden = !pending;
   if (faces.naturalWidth && (input.value.trim() || pending)) panel.dataset.face = "thinking";
   else if (faces.naturalWidth && log.childElementCount) panel.dataset.face = "smile";
   else delete panel.dataset.face;
@@ -159,22 +172,44 @@ function renderText(node, text) {
   }
 }
 
+const providerNames = { qwen: "Qwen", deepseek: "DeepSeek" };
 const errors = {
-  unconfigured: "未配置密钥", auth: "验证未通过", busy: "请求繁忙",
+  locked: "模型配置暂不可用",
+  auth: "验证未通过", busy: "请求繁忙",
   timeout: "请求超时", unavailable: "服务暂不可用",
 };
+let statusRevision = 0;
+
+function renderStatus(status) {
+  statusRevision++;
+  const note = find(".xy-note");
+  if (status.locked) {
+    note.textContent = "模型配置暂不可用 · 离线模式";
+  } else if (status.online) {
+    const names = status.providers?.map(name => providerNames[name]).join(" / ") || "AI 问答";
+    note.textContent = names + " · 将发送问题和最近三轮对话";
+  } else {
+    note.textContent = status.exhausted?.length
+      ? "额度用完，暂时离线 · 重试会发送问题和近三轮对话"
+      : "离线模式 · 仅使用站内资料和本地示例";
+  }
+}
 
 function renderAnswer(node, result) {
-  const provider = result.route === "deepseek" ? "DeepSeek" : "Qwen";
+  const provider = providerNames[result.route];
   const caption = document.createElement("span");
   caption.className = "xy-source";
-  if (result.source === "model") {
-    caption.textContent = provider + " · AI 生成";
-  } else if (result.source === "fallback") {
-    caption.textContent = provider + " " + (errors[result.reason] || errors.unavailable) + " · 本地回答";
-  } else {
-    caption.textContent = "路由至 " + provider + " · 离线示例";
+  const labels = [];
+  if (result.exhausted?.length > 1) {
+    labels.push("两个模型的额度都已用完");
+  } else if (result.exhausted?.length) {
+    labels.push(providerNames[result.exhausted[0]] + " 额度已用完");
   }
+  if (result.source === "fallback" && result.reason !== "quota") {
+    labels.push(errors[result.reason] || errors.unavailable);
+  }
+  labels.push(result.source === "model" ? provider + " 回答" : "离线回答");
+  caption.textContent = labels.join(" · ");
   node.replaceChildren(caption);
   renderText(node, result.text);
   if (result.link) {
@@ -198,11 +233,27 @@ async function ask(text) {
   bubble("message", text);
   const reply = bubble("answer", "小由正在思考…");
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 19000);
+  reply.setAttribute("aria-busy", "true");
+  activeRequest = controller;
+  again.hidden = true;
+  const timeout = setTimeout(() => controller.abort("timeout"), 90000);
+  let result;
+  let visible = "";
+  let follow = true;
+  const onScroll = () => { follow = log.scrollHeight - log.scrollTop - log.clientHeight < 36; };
+  log.addEventListener("scroll", onScroll);
+  const content = document.createElement("div");
+  content.className = "xy-stream";
+  const writer = typewriter(value => {
+    visible = value;
+    content.replaceChildren();
+    renderText(content, value);
+    if (follow) log.scrollTop = log.scrollHeight;
+  }, controller.signal, () => reduceMotion.matches || document.hidden);
   try {
     const response = await fetch("/api/guide/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify({ question: text, history: conversation }),
       signal: controller.signal,
     });
@@ -211,33 +262,62 @@ async function ask(text) {
       return;
     }
     if (!response.ok) throw new Error();
-    const result = await response.json();
+    if (response.headers.get("content-type")?.includes("text/event-stream")) {
+      for await (const { kind, data } of guideEvents(response.body)) {
+        if (kind === "start") {
+          result = data;
+          renderStatus(data);
+          renderAnswer(reply, { ...data, text: "", link: null });
+          reply.append(content);
+        } else if (kind === "delta") {
+          writer.append(data.text);
+        } else if (kind === "interrupted") {
+          await writer.done();
+          throw new Error("interrupted");
+        }
+      }
+      clearTimeout(timeout);
+      result.text = await writer.done();
+      if (controller.signal.aborted) throw new Error("stopped");
+    } else {
+      result = await response.json();
+      if ("online" in result) renderStatus(result);
+    }
     renderAnswer(reply, result);
     conversation.push({ question: text, answer: Array.from(result.text).slice(0, 1200).join("") });
     if (conversation.length > 3) conversation.shift();
   } catch {
-    reply.textContent = "暂时没能连接到小由，请稍后重新发送。";
+    const stopped = controller.signal.reason === "stop";
+    controller.abort();
+    const note = stopped ? "已停止生成" : "回答中断，请重试";
+    if (visible && result) {
+      renderAnswer(reply, { ...result, text: visible, link: null });
+      reply.querySelector(".xy-source").textContent += " · " + note;
+    } else {
+      reply.textContent = note;
+    }
     if (!input.value) input.value = text;
   } finally {
     clearTimeout(timeout);
+    activeRequest = null;
+    reply.removeAttribute("aria-busy");
+    log.removeEventListener("scroll", onScroll);
     pending = false;
     syncInput();
-    // Keep the first line visible when a code block is longer than the viewport.
-    log.scrollTop += reply.getBoundingClientRect().top - log.getBoundingClientRect().top - 12;
+    if (follow) log.scrollTop = log.scrollHeight;
   }
 }
 
 async function loadStatus() {
-  const note = find(".xy-note");
+  // A chat reply may have already updated the quota while this request was in flight.
+  const revision = ++statusRevision;
   try {
     const response = await fetch("/api/guide/status");
     if (!response.ok) throw new Error();
     const status = await response.json();
-    note.textContent = status.online
-      ? "AI 问答 · 问题和最近三轮对话将发往模型服务"
-      : "离线预览 · 展示模型分流和本地示例";
+    if (revision === statusRevision) renderStatus(status);
   } catch {
-    note.textContent = "小由 · 暂时无法确认服务状态";
+    if (revision === statusRevision) find(".xy-note").textContent = "小由 · 暂时无法确认服务状态";
   }
 }
 
@@ -245,6 +325,7 @@ find(".xy-switch").addEventListener("click", () => {
   offset = (offset + 3) % topics.length;
   renderSuggestions();
 });
+stop.addEventListener("click", () => activeRequest?.abort("stop"));
 again.addEventListener("click", () => {
   conversation.length = 0;
   log.replaceChildren();
@@ -268,14 +349,21 @@ function openGuide() {
   if (panel.open) return;
   if (!faces.hasAttribute("src")) {
     faces.addEventListener("load", syncInput, { once: true });
-    faces.src = "assets/xiaoyou-poses.png";
+    faces.src = "assets/xiaoyou-poses.webp";
   }
   panel.showModal();
   loadStatus();
   launch.setAttribute("aria-expanded", "true");
   log.scrollTop = log.scrollHeight;
 }
-launch.addEventListener("click", openGuide);
+launch.addEventListener("click", event => {
+  if (event.shiftKey && !document.querySelector(".red-culture-hero")) {
+    guide.classList.toggle("xy-sky");
+    import("./reconstruct.js").then(({ reconstruct }) => reconstruct(launch, "avatar"));
+    return;
+  }
+  openGuide();
+});
 find(".xy-dismiss").addEventListener("click", () => panel.close());
 panel.addEventListener("click", event => {
   if (event.target !== panel) return;
@@ -283,6 +371,7 @@ panel.addEventListener("click", event => {
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) panel.close();
 });
 panel.addEventListener("close", () => {
+  activeRequest?.abort("stop");
   launch.setAttribute("aria-expanded", "false");
   if (document.activeElement === document.body || panel.contains(document.activeElement)) {
     (launch.inert ? fold : launch).focus({ preventScroll: true });

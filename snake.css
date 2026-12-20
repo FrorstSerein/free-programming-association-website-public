@@ -1,0 +1,155 @@
+body:has(dialog.game[open]) { overflow: hidden; }
+dialog.game {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: #061820;
+  color: #f1ffea;
+  font: 16px/1.4 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
+  overscroll-behavior: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  --lime: #c0ef69;
+}
+.game[open] { display: grid; place-items: center; }
+.game::backdrop { background: #02171bf2; }
+.game *, .game *::before { box-sizing: border-box; }
+.game .grove {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+.game .arcade {
+  position: relative;
+  width: min(92vw, max(300px, calc(140dvh - 263px)), 820px);
+  padding-block: 16px;
+  filter: drop-shadow(0 15px 32px #02151680);
+}
+.game .snake-hud, .game .snake-controls, .game .snake-stats, .game h2, .game button, .game .snake-stats span {
+  display: flex;
+  align-items: center;
+}
+.game .snake-hud, .game .snake-controls { gap: 15px; }
+.game .snake-hud { margin-bottom: 16px; }
+.game .snake-hud h2 {
+  margin: 0 auto 0 0;
+  gap: 12px;
+  font-size: clamp(20px, 2.1vw, 29px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: .075em;
+  color: #f5ffdc;
+  text-shadow: 0 3px 0 #266442;
+}
+.game svg { width: 20px; height: 20px; flex: none; }
+.game h2 svg { width: 1.6em; height: 1.6em; }
+.game .snake-stats {
+  border-radius: 9px;
+  background: #031913c9;
+  border: 1px solid #5cb8905e;
+  padding: 8px 15px;
+}
+.game .snake-stats span { gap: 9px; }
+.game .snake-stats span + span { margin-left: 16px; padding-left: 16px; border-left: 1px solid #84dc9e4d; }
+.game .snake-stats svg { width: 24px; height: 24px; }
+.game .snake-stats :is(output,b) { font: bold 21px/1 Consolas,monospace; color: #f1ffea; }
+.game .snake-stats b { color: #ffdc7d; }
+.game button {
+  flex: none; justify-content: center; cursor: pointer;
+  color: #d8f4df;
+  background: #103832;
+  border: 1px solid #76b19073;
+  border-radius: 9px;
+  box-shadow: 0 3px 0 #061d1f;
+  height: 44px;
+  width: 44px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.game button:hover { color: white; border-color: #b3ee95; }
+.game button:active { translate: 0 2px; box-shadow: none; }
+.game button:focus-visible { outline: 3px solid #ffe38c; outline-offset: 3px; }
+.game .snake-exit { border-radius: 50%; background: #081f22a1; box-shadow: none; }
+.game .snake-field {
+  position: relative;
+  padding: 6px;
+  background: #0c2923;
+  border: 2px solid #6db588;
+  border-radius: 13px;
+  box-shadow: 0 0 0 3px #0d332c, 0 6px 0 3px #051f21, 0 16px 46px #02151377, inset 0 1px #b9df8b;
+}
+.game .snake-field::before {
+  content: ""; pointer-events: none;
+  position: absolute; inset: 6px;
+  box-shadow: inset 0 3px 13px #05271c70;
+  border-radius: 6px;
+}
+.game .board {
+  width: 100%; height: auto; display: block; image-rendering: pixelated;
+  border-radius: 6px;
+  outline: none;
+  touch-action: none;
+  cursor: pointer;
+}
+.game .snake-result:not([hidden]) {
+  position: absolute; inset: 6px;
+  display: flex; align-items: center; justify-content: center; flex-direction: column;
+  background: #021715bc;
+  pointer-events: none;
+}
+.game .snake-result strong {
+  color: #efefc0; letter-spacing: .09em; font-weight: 800;
+  font-size: clamp(26px,5vw,50px); text-shadow: 0 4px #3d6942;
+}
+.game .snake-result span { margin-top: 10px; color: #cae8be; font-size: clamp(14px, 1.4vw, 18px); }
+.game .snake-controls { margin-top: 24px; justify-content: space-between; }
+.game .snake-pad { display: flex; gap: 7px; }
+.game [data-step="left"] svg { rotate: -90deg; }
+.game [data-step="right"] svg { rotate: 90deg; }
+.game [data-step="down"] svg { rotate: 180deg; }
+.game #snake-tip { color: #c0e8d3; font-size: 14px; text-shadow: 0 1px 4px #001920; }
+.game #snake-tip span:last-child { display: none; }
+.game .snake-action {
+  color: #132f22; background: var(--lime); width: 138px;
+  font-size: 16px; font-weight: 750; gap: 6px;
+  border: 1px solid #d9ff9a; box-shadow: 0 4px 0 #54783b;
+}
+.game .snake-action:hover { background: #d8ff80; color: #142c21; }
+.game .snake-action:active { box-shadow: 0 1px #54783b; }
+@media (max-width: 704px), (max-height: 620px), (pointer: coarse) {
+  .game #snake-tip span:first-child { display: none; }
+  .game #snake-tip span:last-child { display: inline; }
+  .game .snake-controls, .game .snake-hud { gap: 8px; }
+  .game h2 svg { width: 1.3em; height: 1.3em; }
+  .game .snake-hud h2 { gap: 6px; font-size: 19px; }
+  .game .snake-stats { padding: 7px 10px; }
+  .game .snake-stats svg { width: 19px; height: 19px; }
+  .game .snake-stats :is(output,b) { font-size: 17px; }
+  .game .snake-stats span { gap: 6px; }
+  .game .snake-stats span + span { margin-left: 9px; padding-left: 9px; }
+  .game .snake-exit { width: 37px; height: 37px; }
+  .game .snake-action { width: 112px; font-size: 15px; }
+}
+@media (max-width: 540px), (max-height: 520px) {
+  .game .snake-pad { gap: 4px; }
+  .game .snake-pad button { width: clamp(36px,11vw,44px); }
+  .game .snake-controls { flex-wrap: wrap; }
+  .game #snake-tip { order: 1; text-align: center; width: 100%; margin-top: 9px; font-size: 13px; }
+}
+@media (max-height: 540px) and (orientation:landscape) {
+  .game .arcade { width: min(94vw,calc(140dvh - 28px)); padding: 6px 72px 6px 0; }
+  .game .snake-hud { margin-bottom: 5px; }
+  .game .snake-stats { padding: 3px 9px; }
+  .game .snake-controls { position: absolute; right: 0; top: 50%; margin: 0; translate: 0 -40%; }
+  .game .snake-pad, .game #snake-tip { display: none; }
+  .game .snake-action { width: 56px; height: auto; padding: 8px 12px; flex-direction: column; }
+}

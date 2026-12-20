@@ -7,6 +7,9 @@
   <title>个人中心 · 自由编程协会</title>
   <link rel="icon" href="assets/association-logo-144.png" type="image/png">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="training.css">
+  <link rel="stylesheet" href="member.css">
+  <script type="module" src="training.js"></script>
   <script src="script.js" defer></script>
   <script type="module" src="site-build/portal.js"></script>
 </head>
@@ -40,44 +43,60 @@
     </section>
     <div class="portal-strip" data-occasion hidden></div>
     <p class="form-status" data-session-status role="status" hidden></p>
-    <nav class="workspace-nav" aria-label="会员专区导航">
-      <a href="#forum" data-workspace="forum" aria-current="page">会员论坛</a>
-      <a href="#works" data-workspace="works">会员作品</a>
-      <a href="#resources" data-workspace="resources">资料分享</a>
-      <a href="#mine" data-workspace="mine">我的发布</a>
-    </nav>
+    <details class="training-panel" id="training">
+      <summary>我的训练与成就</summary>
+      <div class="training-detail">
+        <div class="training-sources"></div>
+        <div class="training-heading">
+          <h2>集训题单成就</h2>
+          <button type="button" class="text-link" data-refresh-training>刷新进度</button>
+        </div>
+        <p class="form-status" role="status" data-training-status></p>
+        <div class="training-badges" data-group-badges></div>
+        <section data-community-awards hidden>
+          <div class="training-heading"><h2>社区成就</h2></div>
+          <div class="training-badges" data-community-badges></div>
+        </section>
+      </div>
+    </details>
+    <div class="workspace-tools">
+      <nav class="workspace-nav" aria-label="会员专区导航">
+        <a href="#forum" data-workspace="forum" aria-current="page"><span data-icon="chat"></span>会员论坛</a>
+        <a href="#works" data-workspace="works"><span data-icon="code"></span>会员作品</a>
+        <a href="#resources" data-workspace="resources"><span data-icon="folder"></span>资料分享</a>
+        <a href="#mine" data-workspace="mine"><span data-icon="user"></span>我的发布</a>
+      </nav>
+      <div class="workspace-actions">
+        <label class="member-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M16 16l5 5"/></svg>
+          <input type="search" maxlength="80" placeholder="搜索帖子" aria-label="搜索帖子">
+        </label>
+        <button class="button button-primary" type="button" data-compose aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15 16.5 3.5a2.5 2.5 0 0 1 3.5 3.6L8.5 18.5 4 20zM14 6l4 4M13 20h8"/></svg>
+          <span>发帖子</span>
+        </button>
+      </div>
+    </div>
+    <p class="form-status" role="status" data-published hidden></p>
     <noscript><p>请启用 JavaScript 以浏览论坛、发布图文或分享资料。</p></noscript>
-    <section class="workspace-panel" id="forum" data-panel="forum" tabindex="-1" aria-labelledby="forum-title">
-      <div class="section-heading">
-        <h2 id="forum-title">会员论坛</h2>
-        <a class="button button-outline" href="#post-form">发帖子</a>
-      </div>
-      <div class="workspace-grid">
-        <div class="entry-list" id="forum-list" aria-busy="true"><p class="list-message">正在读取帖子…</p></div>
-        <form class="editor-form" id="post-form" data-publish="post" method="post" tabindex="-1"></form>
-      </div>
+    <section class="workspace-panel" id="forum" data-panel="forum" tabindex="-1" aria-label="会员论坛">
+      <div id="forum-list"></div>
     </section>
-    <section class="workspace-panel" id="works" data-panel="works" tabindex="-1" aria-labelledby="works-title" hidden>
-      <div class="section-heading">
-        <h2 id="works-title">会员作品</h2>
-        <a class="button button-outline" href="#post-form" data-share-project>分享作品</a>
-      </div>
-      <div class="entry-list" id="works-list" aria-busy="true"><p class="list-message">正在读取会员作品…</p></div>
+    <section class="workspace-panel" id="works" data-panel="works" tabindex="-1" aria-label="会员作品" hidden>
+      <div id="works-list"></div>
     </section>
-    <section class="workspace-panel" id="resources" data-panel="resources" tabindex="-1" aria-labelledby="resources-title" hidden>
-      <div class="section-heading">
-        <h2 id="resources-title">资料分享</h2>
-        <a class="button button-outline" href="#resource-form">上传资料</a>
-      </div>
-      <div class="workspace-grid">
-        <div class="entry-list" id="resource-list" aria-busy="true"><p class="list-message">正在读取资料…</p></div>
-        <form class="editor-form" id="resource-form" data-publish="resource" method="post" enctype="multipart/form-data" tabindex="-1"></form>
-      </div>
+    <section class="workspace-panel" id="resources" data-panel="resources" tabindex="-1" aria-label="资料分享" hidden>
+      <div id="resource-list"></div>
     </section>
-    <section class="workspace-panel" id="mine" data-panel="mine" tabindex="-1" aria-labelledby="mine-title" hidden>
-      <div class="section-heading"><h2 id="mine-title">我的发布</h2></div>
-      <div class="entry-list" id="mine-list" aria-busy="true"><p class="list-message">正在读取你的发布…</p></div>
+    <section class="workspace-panel" id="mine" data-panel="mine" tabindex="-1" aria-label="我的发布" hidden>
+      <div id="mine-list"></div>
     </section>
+    <dialog class="publish-drawer" aria-label="发布图文">
+      <form class="editor-form" id="post-form" data-publish="post" method="post"></form>
+    </dialog>
+    <dialog class="publish-drawer" aria-label="分享资料">
+      <form class="editor-form" id="resource-form" data-publish="resource" method="post" enctype="multipart/form-data"></form>
+    </dialog>
   </main>
   <footer class="site-footer">
     <div class="shell footer-inner"><strong>自由编程协会</strong><p>示例高校 · 计算机学院</p></div>

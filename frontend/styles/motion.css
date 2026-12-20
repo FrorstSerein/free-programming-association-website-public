@@ -1,0 +1,176 @@
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  ::view-transition {
+    pointer-events: none;
+  }
+
+  ::view-transition-old(root) {
+    mix-blend-mode: normal;
+    animation: site-page-out .24s ease both;
+  }
+
+  ::view-transition-new(root) {
+    mix-blend-mode: normal;
+    animation: site-page-in .24s ease-out both;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  .button:not(:disabled):active, .workspace-nav a:active, .archive-group summary:active {
+    transform: translateY(2px) scale(.97);
+  }
+
+  .archive-group summary::after {
+    transition: transform .23s var(--motion);
+  }
+
+  [data-reveal].is-revealing {
+    --reveal-distance: 14px;
+    --reveal-offset: 0 var(--reveal-distance);
+    animation: site-entrance .46s var(--motion) both;
+  }
+
+  [data-reveal].is-revealing:has(img) {
+    --reveal-distance: 24px;
+    animation-duration: .72s;
+  }
+
+  [data-reveal].is-revealing:focus-within {
+    animation: none;
+  }
+
+  @keyframes site-entrance {
+    from {
+      opacity: 0;
+      translate: var(--reveal-offset);
+    }
+  }
+
+  .is-login-entering :is(.login-header .brand, .login-message, .login-panel, .account-modes, .login-panel-content) {
+    animation: login-arrival .64s var(--motion) var(--login-arrival-delay, 0s) both;
+  }
+
+  .is-login-entering .login-header .brand {
+    --login-arrival-alpha: .38;
+  }
+
+  .is-login-entering .login-message {
+    --login-arrival-delay: .19s;
+  }
+
+  .is-login-entering .login-panel {
+    --login-arrival-delay: .14s;
+    --login-arrival-alpha: .84;
+  }
+
+  .is-login-entering .account-modes {
+    --login-arrival-delay: .23s;
+  }
+
+  .is-login-entering .login-panel-content {
+    --login-arrival-delay: .31s;
+  }
+
+  .is-login-entering :is(.login-message, .login-panel):focus-within,
+  .is-login-entering .login-panel:focus-within :is(.account-modes, .login-panel-content) {
+    animation: none;
+  }
+
+  .is-login-suspended.is-login-entering :is(.login-header .brand, .login-message, .login-panel, .account-modes, .login-panel-content) {
+    animation-play-state: paused;
+  }
+
+  .account-modes::before {
+    transition: translate .31s var(--motion);
+  }
+
+  .account-modes a, .account-password-toggle, .account-submit {
+    transition: color .18s ease, border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+  }
+
+  .account-form input {
+    transition: border-color .19s ease, background-color .19s ease, box-shadow .19s ease;
+  }
+
+  .account-submit:disabled::after {
+    animation: login-spinner .78s linear infinite;
+  }
+
+  @keyframes login-arrival {
+    from {
+      opacity: var(--login-arrival-alpha, .76);
+      translate: 0 8px;
+    }
+  }
+
+  @keyframes login-spinner {
+    to { rotate: 1turn; }
+  }
+
+  .portal-strip:not([hidden]) {
+    animation: entrance .35s var(--motion) both;
+  }
+
+  .photo-dialog {
+    opacity: 0;
+    transform: translateY(8px) scale(.988);
+    transition: opacity .21s ease, transform .25s var(--motion), display .25s allow-discrete, overlay .25s allow-discrete;
+  }
+
+  .photo-dialog[open] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .photo-dialog::backdrop {
+    opacity: 0;
+    transition: opacity .21s ease, display .25s allow-discrete, overlay .25s allow-discrete;
+  }
+
+  .photo-dialog[open]::backdrop {
+    opacity: 1;
+  }
+
+  @starting-style {
+    .photo-dialog[open] {
+      opacity: 0;
+      transform: translateY(8px) scale(.988);
+    }
+
+    .photo-dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  @keyframes entrance {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+}
+
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  [data-reveal="left"].is-revealing {
+    --reveal-offset: calc(-1 * var(--reveal-distance)) 0;
+  }
+
+  [data-reveal="right"].is-revealing {
+    --reveal-offset: var(--reveal-distance) 0;
+  }
+}
+
+@keyframes site-page-out {
+  to { opacity: .35; transform: translateY(-6px); }
+}
+
+@keyframes site-page-in {
+  from { opacity: .35; transform: translateY(13px); }
+  to { opacity: 1; transform: translateY(0); }
+}

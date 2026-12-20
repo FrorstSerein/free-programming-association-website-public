@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, ref, shallowRef } from "vue";
-import { droppedAttachments, encodeImages, encodeResource, individualFile, selectedFolders } from "./attachments.js";
+import { droppedAttachments, encodeImages, encodeResource, individualFile, selectedFolders, selectedImages } from "./attachments.js";
 
 const props = defineProps({
   inputId: { type: String, required: true },
@@ -115,7 +115,7 @@ function clear() {
   feedback.value = "";
 }
 
-defineExpose({ prepare, clear });
+defineExpose({ prepare, clear, previewImages: () => selectedImages(selections.value) });
 </script>
 
 <template>

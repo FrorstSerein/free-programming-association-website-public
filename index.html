@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- 01001011 -->
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -11,6 +12,8 @@
   <script src="script.js" defer></script>
   <link rel="stylesheet" href="xiaoyou.css">
   <script type="module" src="xiaoyou.js"></script>
+  <link rel="stylesheet" href="home.css">
+  <script type="module" src="home.js"></script>
 </head>
 <body class="home-page" data-page="home">
   <a class="skip-link" href="#main">跳到正文</a>
@@ -31,20 +34,21 @@
       </nav>
       <nav class="header-actions" aria-label="会员入口">
         <a class="button button-outline header-portal" href="member.html#forum">会员社区</a>
-        <a class="button button-outline header-portal" href="member.html">个人中心</a>
+        <a class="button button-outline header-portal home-account" href="member.html" aria-label="个人中心" title="个人中心"><span data-icon="user"></span><span class="account-text">个人中心</span></a>
       </nav>
     </div>
   </header>
 
   <main id="main" tabindex="-1">
     <section class="hero" id="home" tabindex="-1" aria-labelledby="hero-title">
+      <canvas class="cover-light" aria-hidden="true"></canvas>
       <div class="shell hero-copy">
         <p class="school-label">示例高校 · 计算机学院</p>
         <h1 id="hero-title"><span>自由探索，</span><span>编程筑梦</span></h1>
-        <p class="hero-description">一起练算法、聊技术，把想法变成作品。</p>
+        <p class="hero-description">一起练算法、打比赛，把想法做成作品。</p>
         <div class="hero-actions">
-          <a class="button button-primary slide-destination" href="#about">了解协会</a>
-          <a class="button button-outline" href="about.html#projects">项目实践</a>
+          <a class="button button-primary" href="#join">新生指南 <span aria-hidden="true">→</span></a>
+          <a class="button button-outline" href="#exercise"><span data-icon="code"></span>先试一道题</a>
         </div>
       </div>
       <figure class="hero-figure" data-gallery data-transition-ms="1200" aria-label="校园与科技影像" aria-roledescription="轮播">
@@ -85,6 +89,7 @@
         </div>
         <figcaption class="shell hero-gallery-footer">
           <span class="sr-only gallery-caption-title">校园航拍</span>
+          <a class="slide-destination" href="#about">了解协会</a>
           <div class="hero-gallery-pagination" role="group" aria-label="选择首屏相片" hidden>
             <button type="button" aria-label="校园航拍" aria-pressed="true" aria-controls="hero-stage"></button>
             <button type="button" aria-label="冷暖粒子手势" aria-pressed="false" aria-controls="hero-stage"></button>
@@ -99,116 +104,167 @@
 
     <div class="shell"><div class="portal-strip" data-occasion hidden></div></div>
 
-    <section class="section about" id="about" tabindex="-1" aria-labelledby="about-title">
-      <div class="shell">
-        <div class="section-heading" data-reveal>
-          <h2 id="about-title">关于协会</h2>
-          <a class="detail-link" href="about.html">协会详情</a>
+    <section class="shell learning" id="learn" aria-label="学习方向">
+      <div class="learning-bar" data-reveal>
+        <div class="learning-choices" role="group" aria-label="学习方向" hidden>
+          <span>学习方向</span>
+          <button type="button" data-direction="featured" aria-pressed="true"><span data-icon="spark"></span>精选推荐</button>
+          <button type="button" data-direction="intro" aria-pressed="false"><span data-icon="book"></span>编程入门</button>
+          <button type="button" data-direction="contest" aria-pressed="false"><span data-icon="trophy"></span>算法竞赛</button>
+          <button type="button" data-direction="ai" aria-pressed="false"><span data-icon="chip"></span>AI 与机器人</button>
         </div>
-        <div class="about-grid">
-          <section class="gallery" data-reveal="left" data-gallery data-transition-ms="1000" aria-label="协会实拍" aria-roledescription="轮播">
-            <figure class="gallery-figure">
-              <div class="gallery-stage" id="gallery-stage">
-                <div class="gallery-slide is-current" data-caption="协会五周年合影">
-                  <div class="photo-frame">
-                    <img src="assets/association-group.webp"
-                         srcset="assets/association-group-480.webp 480w, assets/association-group-800.webp 800w, assets/association-group.webp 1440w"
-                         sizes="(max-width: 760px) 92vw, (max-width: 1300px) 48vw, 640px" width="1440" height="974" alt="协会成员在写有五周年祝语的屏幕前合影" loading="lazy" decoding="async" fetchpriority="low">
-                  </div>
-                </div>
-                <div class="gallery-slide" data-caption="机房训练" aria-hidden="true">
-                  <div class="photo-frame">
-                    <img data-src="assets/gallery-computer-lab.webp" width="1269" height="951" alt="协会成员坐在机房的电脑前练习编程" decoding="async">
-                  </div>
-                </div>
-                <div class="gallery-slide" data-caption="算法微讲堂" aria-hidden="true">
-                  <div class="photo-frame">
-                    <img data-src="assets/gallery-algorithm-class.webp" width="1144" height="803" alt="协会成员在教室内听算法讲解" decoding="async">
-                  </div>
-                </div>
-                <div class="gallery-slide" data-caption="校园活动合影" aria-hidden="true">
-                  <div class="photo-frame">
-                    <img data-src="assets/gallery-campus-life.webp" width="1080" height="810" alt="协会成员在校园活动的协会展位旁合影" decoding="async">
-                  </div>
-                </div>
-                <div class="gallery-controls" role="group" aria-label="切换相片" hidden>
-                  <div class="gallery-edge gallery-edge-previous">
-                    <button class="gallery-arrow gallery-previous" type="button" aria-label="上一张" aria-controls="gallery-stage"></button>
-                  </div>
-                  <div class="gallery-edge gallery-edge-next">
-                    <button class="gallery-arrow gallery-next" type="button" aria-label="下一张" aria-controls="gallery-stage"></button>
-                  </div>
-                </div>
-              </div>
-              <figcaption class="gallery-caption">
-                <div class="gallery-caption-copy">
-                  <span class="gallery-caption-title">协会五周年合影</span>
-                  <span class="gallery-count" hidden>1 / 4</span>
-                </div>
-                <div class="gallery-pagination" role="group" aria-label="选择相片" hidden>
-                  <button type="button" aria-label="协会五周年合影" aria-pressed="true" aria-controls="gallery-stage"></button>
-                  <button type="button" aria-label="机房训练" aria-pressed="false" aria-controls="gallery-stage"></button>
-                  <button type="button" aria-label="算法微讲堂" aria-pressed="false" aria-controls="gallery-stage"></button>
-                  <button type="button" aria-label="校园活动合影" aria-pressed="false" aria-controls="gallery-stage"></button>
-                </div>
-              </figcaption>
-            </figure>
-            <p class="sr-only gallery-announcement" role="status"></p>
-          </section>
-          <div class="about-content" data-reveal="right">
-            <p class="about-lead">在机房练习，在交流中成长。</p>
-            <p>自由编程协会成立于 <strong>2019 年 4 月 1 日</strong>，隶属示例高校计算机学院。协会组织晚自习、算法周赛、假期集训和技术分享。</p>
-            <dl class="about-list">
-              <div><dt>算法训练</dt><dd>用周赛和集训练习解题与代码实现。</dd></div>
-              <div><dt>经验交流</dt><dd>分享课程学习、代码调试和竞赛准备的工具与方法。</dd></div>
-              <div><dt>项目实践</dt><dd>带着作品到现场，讨论方案与实现。</dd></div>
-            </dl>
-            <dl class="about-stats">
-              <div><dt>现有会员</dt><dd><!-- CURRENT_MEMBER_COUNT --></dd></div>
-              <div><dt>累计培养成员</dt><dd><span>约</span> 300</dd></div>
-              <div><dt>软件著作权</dt><dd>16 <span>项</span></dd></div>
-            </dl>
-            <p class="stats-source"><!-- MEMBER_COUNT_NOTE -->累计培养及软件著作权数据来源为协会文化墙资料。</p>
+        <a class="home-link" href="https://vjudge.net/">VJudge 集训队 ↗</a>
+      </div>
+      <div class="learning-grid">
+        <section class="home-panel" aria-labelledby="stories-title" data-reveal="left">
+          <div class="home-heading">
+            <h2 id="stories-title">协会现场</h2>
+            <a class="home-link" href="activities.html#activities-detail">全部活动 →</a>
           </div>
-        </div>
+          <!-- HOME_ACTIVITIES -->
+        </section>
+
+        <section class="home-panel practice" id="exercise" tabindex="-1" aria-labelledby="practice-title" data-reveal="right">
+          <div class="home-heading">
+            <h2 id="practice-title"><span data-icon="code"></span>动手试试</h2>
+            <select class="practice-topic" aria-label="切换练习方向">
+              <option value="featured">精选推荐</option>
+              <option value="intro">编程入门</option>
+              <option value="contest">算法竞赛</option>
+              <option value="ai">AI 与机器人</option>
+            </select>
+          </div>
+          <div class="practice-task" aria-busy="true">
+            <h3 id="practice-question">正在为你准备题目…</h3>
+            <div class="practice-visual" role="group" aria-labelledby="practice-question"></div>
+            <div class="practice-tools"></div>
+          </div>
+          <p role="status" class="answer-note"></p>
+          <div class="practice-actions">
+            <button class="home-link" type="button" data-next-task disabled>换一道 ↻</button>
+            <a href="member.html#training" class="home-link">集训成就</a>
+            <a href="https://vjudge.net/" class="home-link">训练题单 ↗</a>
+          </div>
+          <noscript><p>启用 JavaScript 后即可答题和切换方向。</p></noscript>
+        </section>
       </div>
     </section>
 
-    <section class="section join" id="join" tabindex="-1" aria-labelledby="join-title">
-      <div class="shell join-inner">
-        <div data-reveal="left">
-          <h2 id="join-title">参与协会</h2>
-          <p>入会安排以示例高校发布的社团招新通知为准。平时可以先通过 VJudge 集训队题单练习算法。</p>
-        </div>
-        <div class="join-actions" data-reveal="right">
-          <a class="button button-primary" href="https://vjudge.net/">访问 VJudge 集训队</a>
-          <a class="detail-link" href="activities.html">查看活动回顾</a>
-        </div>
-        <div class="join-wechat" data-reveal>
+    <section class="shell home-projects" id="home-projects" tabindex="-1" aria-labelledby="home-projects-title">
+      <div class="home-heading" data-reveal>
+        <h2 id="home-projects-title">项目与专题</h2>
+        <a class="home-link" href="member.html#works">会员作品 →</a>
+      </div>
+      <div class="project-grid">
+        <a class="project-card photo-frame" href="agi.html#robot-lab" data-reveal="left">
+          <img src="assets/carousel/home-particle-hands.webp" alt="" width="1232" height="928" loading="lazy" decoding="async">
+          <div class="project-card-copy">
+            <h3>桌面机械臂抓放</h3>
+            <p>托盘被占用时，机械臂该怎么做？</p>
+          </div>
+        </a>
+        <!-- HOME_PROJECT -->
+        <a class="project-card photo-frame" href="red-culture.html" data-reveal="right">
+          <img src="assets/red-culture-hero-1440.webp" alt="" loading="lazy" decoding="async">
+          <div class="project-card-copy">
+            <h3>党建活动 · 红色地图</h3>
+            <p>从长沙县三个地标读人物故事</p>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <section class="shell home-panel home-results" id="about" tabindex="-1" data-reveal aria-labelledby="results-title">
+      <h2 id="results-title"><span data-icon="trophy"></span>协会成果</h2>
+      <a href="honors.html"><strong>14</strong>国家级奖项</a>
+      <a href="honors.html"><strong>140</strong>省级奖项</a>
+      <a href="honors.html#honors-detail"><strong>16</strong>软件著作权</a>
+      <a href="about.html#about-detail"><strong>约 300</strong>累计培养成员</a>
+      <a class="home-link" href="about.html#about-detail">了解协会 →</a>
+    </section>
+
+    <section class="shell home-guide" id="join" tabindex="-1" aria-labelledby="join-title">
+      <section class="gallery" data-reveal="left" data-gallery data-transition-ms="1000" aria-label="协会实拍" aria-roledescription="轮播">
+        <figure class="gallery-figure">
+          <div class="gallery-stage" id="gallery-stage">
+            <div class="gallery-slide is-current" data-caption="协会五周年合影">
+              <div class="photo-frame">
+                <img src="assets/association-group.webp"
+                     srcset="assets/association-group-480.webp 480w, assets/association-group-800.webp 800w, assets/association-group.webp 1440w"
+                     sizes="(max-width: 760px) 92vw, (max-width: 1300px) 41vw, 480px" width="1440" height="974" alt="协会成员在写有五周年祝语的屏幕前合影" loading="lazy" decoding="async" fetchpriority="low">
+              </div>
+            </div>
+            <div class="gallery-slide" data-caption="机房训练" aria-hidden="true">
+              <div class="photo-frame">
+                <img data-src="assets/gallery-computer-lab.webp" width="1269" height="951" alt="协会成员坐在机房的电脑前练习编程" decoding="async">
+              </div>
+            </div>
+            <div class="gallery-slide" data-caption="算法微讲堂" aria-hidden="true">
+              <div class="photo-frame">
+                <img data-src="assets/gallery-algorithm-class.webp" width="1144" height="803" alt="协会成员在教室内听算法讲解" decoding="async">
+              </div>
+            </div>
+            <div class="gallery-slide" data-caption="校园活动合影" aria-hidden="true">
+              <div class="photo-frame">
+                <img data-src="assets/gallery-campus-life.webp" width="1080" height="810" alt="协会成员在校园活动的协会展位旁合影" decoding="async">
+              </div>
+            </div>
+            <div class="gallery-controls" role="group" aria-label="切换相片" hidden>
+              <div class="gallery-edge gallery-edge-previous">
+                <button class="gallery-arrow gallery-previous" type="button" aria-label="上一张" aria-controls="gallery-stage"></button>
+              </div>
+              <div class="gallery-edge gallery-edge-next">
+                <button class="gallery-arrow gallery-next" type="button" aria-label="下一张" aria-controls="gallery-stage"></button>
+              </div>
+            </div>
+          </div>
+          <figcaption class="gallery-caption">
+            <div class="gallery-caption-copy">
+              <span class="gallery-caption-title">协会五周年合影</span>
+              <span class="gallery-count" hidden>1 / 4</span>
+            </div>
+            <div class="gallery-pagination" role="group" aria-label="选择相片" hidden>
+              <button type="button" aria-label="协会五周年合影" aria-pressed="true" aria-controls="gallery-stage"></button>
+              <button type="button" aria-label="机房训练" aria-pressed="false" aria-controls="gallery-stage"></button>
+              <button type="button" aria-label="算法微讲堂" aria-pressed="false" aria-controls="gallery-stage"></button>
+              <button type="button" aria-label="校园活动合影" aria-pressed="false" aria-controls="gallery-stage"></button>
+            </div>
+          </figcaption>
+        </figure>
+        <p class="sr-only gallery-announcement" role="status"></p>
+      </section>
+      <div data-reveal="right">
+        <p class="school-label">新生指南</p>
+        <h2 id="join-title">想加入自由编程协会？</h2>
+        <p>协会成立于 2019 年 4 月 1 日，现有会员 <!-- CURRENT_MEMBER_COUNT -->。平时一起上晚自习、参加算法周赛和假期集训，也会分享自己做的项目。</p>
+        <ol>
+          <li>从<a href="#exercise" data-begin>一道入门题</a>开始，读一读解题思路。</li>
+          <li>加入 <a href="https://vjudge.net/">VJudge 集训队</a>练习，或去<a href="member.html#works">看看会员作品</a>。</li>
+          <li>关注协会公众号，入会安排以学校发布的社团招新通知为准。</li>
+        </ol>
+        <div class="join-actions">
           <a class="button button-outline" href="activities.html">浏览示例活动</a>
+          <a class="home-link" href="about.html">协会概况 →</a>
         </div>
+        <p class="stats-source"><!-- MEMBER_COUNT_NOTE --></p>
       </div>
     </section>
 
-    <section class="section members" id="members" tabindex="-1" aria-labelledby="members-title">
+    <section class="section members" id="members" tabindex="-1" aria-label="成员总览">
       <div class="shell">
-        <div class="section-heading" data-reveal>
-          <h2 id="members-title">成员总览</h2>
-          <a class="detail-link" href="#member-roster">前往成员名录</a>
-        </div>
-        <dl class="member-roles member-teachers" data-reveal>
-          <div><dt>协会老师</dt><dd><strong>示例教师甲、示例教师乙</strong></dd></div>
-        </dl>
-        <dl class="member-roles" aria-label="协会职务" data-reveal>
+        <details class="member-roster" id="member-roster" tabindex="-1" aria-labelledby="member-roster-title">
+          <summary>
+            <span id="member-roster-title">协会成员 <small>成员名录 · 演示数据 73 条</small></span>
+            <span class="member-roster-toggle" aria-hidden="true"><span>展开</span><span>收起</span></span>
+          </summary>
+          <dl class="member-roles member-teachers" data-reveal>
+            <div><dt>协会老师</dt><dd><strong>示例教师甲、示例教师乙</strong></dd></div>
+          </dl>
+          <dl class="member-roles" aria-label="协会职务" data-reveal>
             <div><dt>会长</dt><dd><strong>示例会长</strong></dd></div>
             <div><dt>副会长</dt><dd><strong>示例副会长</strong></dd></div>
             <div><dt>协会创始人</dt><dd><strong>示例发起人</strong></dd></div>
           </dl>
-        <details class="member-roster" id="member-roster" tabindex="-1" aria-labelledby="member-roster-title">
-          <summary>
-            <span id="member-roster-title">成员名录 <small>演示数据 73 条</small></span>
-            <span class="member-roster-toggle" aria-hidden="true"><span>展开</span><span>收起</span></span>
-          </summary>
           <p class="member-acknowledgement">特别鸣谢 <strong>示例志愿者</strong></p>
           <div class="member-roster-grid">
             <table aria-label="成员名录第 1 至 37 项">
@@ -303,8 +359,8 @@
   <footer class="site-footer">
     <div class="shell footer-inner">
       <div>
-        <strong>自由编程协会</strong>
-        <p>示例高校 · 计算机学院</p>
+        <strong><button type="button" class="discovery-key" data-signature>自由编程协会</button></strong>
+        <p>示例高校 <button class="discovery-key signature-dot" type="button" aria-label="分隔点">·</button> 计算机学院</p>
       </div>
       <div class="footer-links"><a href="about.html">协会概况</a><a href="member.html">个人中心</a><a href="#home">返回顶部</a></div>
     </div>

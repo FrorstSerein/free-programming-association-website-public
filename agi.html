@@ -230,23 +230,36 @@
           </div>
         </div>
 
-        <section class="agi-robot-build" data-reveal aria-labelledby="vibe-build-title">
+        <section id="vibe-prompts" class="agi-robot-build" data-reveal aria-labelledby="vibe-build-title">
           <h3 id="vibe-build-title">用 Vibe Coding 做出这个原型</h3>
+          <p class="agi-vibe-note">把下面的提示词依次发给同一个编程助手。前两轮完成网页演示，第三轮需要准备 Webots 仿真工程。</p>
           <ol>
             <li>
-              <h4>先把输入、技能和结果说清楚</h4>
-              <blockquote>请做一个能逐步运行的桌面抓放页面。用 JSON 记录夹爪、两个取料位和右侧托盘。技能固定为 <code>pick(object_id)</code> 和 <code>place(target_id)</code>。每执行一步，更新桌面状态，并显示夹爪里有什么。</blockquote>
-              <p>第一版先跑通单方块和空托盘。校验时确认物体在取料位、夹爪为空、托盘空闲。完成后再读一次场景，核对托盘里的物体 ID。</p>
+              <div class="agi-prompt-heading"><h4>让蓝色方块从取料位移到托盘</h4></div>
+              <blockquote>
+                <p>请用 HTML、CSS 和 JavaScript 写一个能离线打开的单页演示。任务是“把蓝色方块放进右侧托盘”。用 JSON 记录初始状态，取料位 <code>slot_a</code> 放着 <code>blue_cube</code>，<code>slot_b</code>、<code>right_tray</code> 和 <code>gripper</code> 都为 <code>null</code>，夹爪张开，<code>gripper_closed</code> 为 <code>false</code>。</p>
+                <p>用预设的模型回复生成两步计划，先 <code>pick(blue_cube)</code>，再 <code>place(right_tray)</code>。把执行过程分成校验、抓取、放置、复查四步。每点一次只走一步，同步更新桌面画面、观测 JSON 和判断依据。提供“重置情境”按钮。</p>
+                <p>抓取前确认目标在取料位、夹爪张开且为空、托盘空闲。抓取后确认夹爪持有蓝色方块且原位已空，才能放置。放置后重新读取状态，只有托盘里是蓝色方块、夹爪已张开且未持有物体，才显示完成。请给出完整代码和运行方法。</p>
+              </blockquote>
             </li>
             <li>
-              <h4>把失败时看到的现象写进下一轮提示词</h4>
-              <blockquote>让绿色方块先占用托盘，校验计划时应停止。再清空托盘，模拟夹爪闭合后方块滑落。请分别检查夹爪开合和实际持有的物体，发现未夹到目标就停在抓取阶段。两个方块都符合描述时，先提出澄清问题。</blockquote>
-              <p>保留正常抓放作为回归用例。逐一运行四种情境，检查具体停在哪一步、哪项观测触发了判断，以及场景最终处于什么状态。</p>
+              <div class="agi-prompt-heading"><h4>让机械臂识别三种异常并及时停止</h4></div>
+              <blockquote>
+                <p>保留上一版的正常抓放，增加以下三种可切换的情境。每次切换都从初始状态开始，取消上一次尚未完成的动作。</p>
+                <p><strong>托盘被占用。</strong>让 <code>green_cube</code> 占用右侧托盘。校验时说明托盘里已有哪个方块，在抓取前停止，两个方块都留在原位。</p>
+                <p><strong>指令有歧义。</strong>在取料位 B 放入绿色方块，把指令改为“把那个方块放进右侧托盘”。模型应返回 <code>clarify</code>，询问“要搬蓝色方块，还是绿色方块？”得到答复前保持桌面和夹爪不动。</p>
+                <p><strong>方块滑落。</strong>模拟夹爪已闭合，但 <code>gripper</code> 仍为 <code>null</code>，蓝色方块仍在取料位 A。停在抓取阶段，提示重新观察，禁止执行放置。</p>
+                <p>请逐一测试这四种情境，用表格列出预期结果、实际停在哪一步、触发判断的观测值和最终状态。无法运行的用例请标记为“未验证”。</p>
+              </blockquote>
             </li>
             <li>
-              <h4>接入具身仿真时，用位姿和传感器替换槽位</h4>
-              <p>在 Webots 一类仿真器里，读取物体位姿（位置与朝向）。若使用 RGB-D 相机，可由像素位置和深度恢复相机坐标，再通过标定换算到机械臂基座坐标系。控制器求出合适的关节角，检查关节限位和碰撞，再执行接近、闭爪、抬起与放置。</p>
-              <p>动作完成后，读取夹爪反馈和托盘位置。如果夹爪已经闭合，方块却还在取料位，先重新观察和定位。SayCan 也把语言任务与机器人技能在当前环境中的可行性结合起来。 <a href="https://research.google/pubs/do-as-i-can-not-as-i-say-grounding-language-in-robotic-affordances/">阅读 SayCan 论文</a></p>
+              <div class="agi-prompt-heading"><h4>把抓放任务接入 Webots 仿真（选做）</h4></div>
+              <blockquote>
+                <p>请先检查我提供的 Webots 工程，列出机械臂、夹爪和传感器的设备名、坐标系与单位。缺少工程文件或标定参数时，列出需要我补充的内容，先不要猜测设备名或位置。</p>
+                <p>保留 <code>pick(object_id)</code> 和 <code>place(target_id)</code> 接口，用仿真观测更新物体的位置和朝向。若使用 RGB-D 相机，请说明如何结合像素、深度和标定参数，把目标位置换算到机械臂基座坐标系。</p>
+                <p>请在仿真中检查目标是否可达、关节是否超限、路径是否有碰撞风险。抓取后试抬，确认方块随夹爪移动再转运。松爪后复查托盘中的物体和夹爪状态。观测不符时停止并记录原因。请交付控制器改动、启动步骤和四种情境的验证日志，区分实测与预期。</p>
+              </blockquote>
+              <p class="agi-vibe-source"><a href="https://research.google/pubs/do-as-i-can-not-as-i-say-grounding-language-in-robotic-affordances/">阅读 SayCan 论文，了解机器人如何结合指令和环境选择可行的动作</a></p>
             </li>
           </ol>
           <p class="agi-vibe-source"><a href="https://karpathy.bearblog.dev/year-in-review-2025/">阅读 Andrej Karpathy 对 Vibe Coding 的回顾</a></p>

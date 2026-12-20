@@ -8,6 +8,8 @@ from tempfile import TemporaryDirectory
 import time
 import unittest
 
+from urllib.parse import urlencode
+
 from check_preview import Client, SITE, serve, upload
 
 sys.path.insert(0, str(SITE))
@@ -103,6 +105,45 @@ class AccountAdminTests(unittest.TestCase):
         row = self.row()
         self.assertEqual((row["sessions"], row["online"]), (1, 1))
 
+    def test_cross_page_search_counts_and_access(self):
+        with database(self.db) as db:
+            db.executemany("""
+                INSERT INTO users(username, username_box, salt, password, role)
+                SELECT member_tag(?1), member_seal(?1), salt, password, 'member' FROM users WHERE id=?2
+            """, [(f"mock{i:02}", self.member_id) for i in range(13)])
+            db.executemany("""
+                INSERT INTO entries(id, owner_id, kind, category, title, body, created_at, hidden, featured)
+                VALUES (?, ?, 'post', '竞赛经验', '题解', '分享', 1, ?, ?)
+            """, [(i, self.member_id, i == 2, i == 1) for i in range(1, 22)])
+            db.executemany("INSERT INTO entry_images VALUES(1, ?, ?, 'image/png', x'01')",
+                           [(1, "例题A.PNG"), (2, "例题B.png")])
+        endpoint = "/api/admin/entries?"
+        get = lambda **params: self.admin.request(endpoint + urlencode(params), 200)[1]
+        first = get(page=1)
+        self.assertEqual(first["counts"], dict(all=21, post=21, featured=1, hidden=1, resource=0))
+        self.assertEqual(len(first["entries"]), 10)
+        last = get(page=999)
+        self.assertEqual((last["page"], last["pages"], last["entries"][0]["id"]), (3, 3, 1))
+        match = get(page=1, q="demo０００ 例题a 例题b")
+        self.assertEqual((match["total"], len(match["entries"][0]["images"])), (1, 2))
+        self.assertEqual(get(page=1, view="hidden")["entries"][0]["id"], 2)
+        self.admin.request(endpoint+"page=0", 400)
+        self.admin.request(endpoint+"page=1&view=unknown", 400)
+        self.member.request(endpoint+"page=1", 403)
+        self.admin.request("/api/admin/entries/1", 200, {"action":"delete"})
+        self.assertEqual(get(page=3)["page"], 2)
+        page = self.admin.request(ACCOUNTS+"?page=1", 200)[1]
+        self.assertEqual((page["members"], page["amount"], len(page["accounts"])), (14, 16, 10))
+        filtered = self.admin.request(ACCOUNTS+"?page=1&role=member&online=1", 200)[1]
+        self.assertEqual([r["id"] for r in filtered["accounts"]], [self.member_id])
+        self.assertEqual(filtered["accounts"][0]["posts"], 20)
+        self.assertEqual(filtered["onlineCount"], 2)
+        self.assertEqual(self.change(self.row(), "block", compact=True), {"ok": True})
+        params = urlencode(dict(page=1, q="Ｄemo０００ #"+str(self.member_id), status="blocked"))
+        self.assertEqual(self.admin.request(ACCOUNTS+"?"+params, 200)[1]["total"], 1)
+        self.admin.request(ACCOUNTS+"?page=1&role=fake", 400)
+        self.member.request(ACCOUNTS+"?page=1", 401)
+
     def test_admin_presence_counts_distinct_active_sessions_only(self):
         second = self.login("demo001")
         monitor = {"monitor": True}
@@ -146,10 +187,10 @@ class AccountAdminTests(unittest.TestCase):
             # Recreate all twelve retired accounts with their existing credentials.
             retired_names = [f"demo{number:03}" for number in range(9, 21)]
             db.executemany("""
-                INSERT INTO users (username, salt, password, role)
-                SELECT ?, salt, password, 'admin' FROM users WHERE id = ?
+                INSERT INTO users (username, username_box, salt, password, role)
+                SELECT member_tag(?1), member_seal(?1), salt, password, 'admin' FROM users WHERE id = ?2
             """, [(name, self.member_id) for name in retired_names])
-            legacy = db.execute("SELECT id FROM users WHERE username = 'demo009'").fetchone()[0]
+            legacy = db.execute("SELECT id FROM users WHERE username = member_tag('demo009')").fetchone()[0]
         retired = self.login("demo009")
         post = {"kind": "post", "category": "学习交流", "title": "升级前发布", "body": "保留原文"}
         retired.request("/api/entries", 201, post)

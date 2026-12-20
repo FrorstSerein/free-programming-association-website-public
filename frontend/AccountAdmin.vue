@@ -1,7 +1,7 @@
 <script setup>
-import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, ref, toRefs } from "vue";
 import { api } from "../api-client.js";
-import { matchesSearch, searchTerms } from "./admin-search.js";
+import { adminPage } from "./admin-page.js";
 import AdminSearch from "./AdminSearch.vue";
 
 const emit = defineEmits(["deleted"]);
@@ -13,86 +13,42 @@ const durations = [[1, "1 小时"], [24, "1 天"], [72, "3 天"], [168, "7 天"]
 const beijing = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
 });
-const accounts = ref([]);
-const currentId = ref(null);
-const busy = ref(false);
+const onlineOnly = ref(false);
+const saving = ref(false);
 const message = ref("");
-const error = ref("");
 const search = ref(null);
 const list = ref(null);
 const query = ref("");
 const role = ref("");
 const status = ref("");
-const page = ref(1);
-const size = 10;
 const dialog = ref(null);
 const target = ref(null);
 const action = ref("");
 const hours = ref(24);
 const confirmation = ref("");
-const members = computed(() => accounts.value.filter(row => row.role === "member").length);
-const filtered = computed(() => {
-  const terms = searchTerms(query.value);
-  return accounts.value.filter(row =>
-    (!role.value || row.role === role.value) &&
-    (!status.value || row.status === status.value) &&
-    matchesSearch(terms, [row.username, "#" + row.id])
-  );
-});
-const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / size)));
-const rows = computed(() => filtered.value.slice((page.value - 1) * size, page.value * size));
-watch([query, role, status], () => { page.value = 1; });
-watch(pages, count => { page.value = Math.min(page.value, count); });
+const { state, refresh, turn } = adminPage(endpoint, () => ({
+  q: query.value, role: role.value, status: status.value, online: onlineOnly.value ? "1" : "0",
+}));
+const { members, amount, onlineCount, page, pages, error, total, disconnected: reconnecting, accounts: rows } = toRefs(state);
+const busy = computed(() => saving.value || state.loading);
 
-let expiry;
-function update(result) {
-  accounts.value = result.accounts;
-  currentId.value = result.currentId;
-  clearTimeout(expiry);
-  // Use server time for expiry, even when the administrator's clock is inaccurate.
-  const received = Date.now();
-  function expire() {
-    const now = result.now + (Date.now() - received) / 1000;
-    let next = Infinity;
-    for (const row of accounts.value) {
-      if (row.status !== "restricted") continue;
-      if (row.restrictedUntil <= now) {
-        row.status = "active";
-        row.restrictedUntil = null;
-      } else next = Math.min(next, row.restrictedUntil);
-    }
-    if (next < Infinity) expiry = setTimeout(expire, Math.min((next - now) * 1000 + 50, 2_000_000_000));
-  }
-  expire();
-}
-onUnmounted(() => clearTimeout(expiry));
-
-async function refresh() {
-  if (busy.value) return;
-  busy.value = true;
-  message.value = error.value = "";
-  try {
-    update(await api(endpoint));
-  } catch (reason) {
-    error.value = reason.message;
-  } finally {
-    busy.value = false;
-  }
-}
-function updatePresence(usage) {
-  if (busy.value) return;
-  for (const row of accounts.value) {
-    row.online = usage ? (usage[row.id]?.online ?? 0) : null;
-    if (usage) row.sessions = usage[row.id]?.sessions ?? 0;
+// A heartbeat only reports the current administrator. Refresh the visible ten
+// accounts to include changes in online membership and expired restrictions.
+function updatePresence(connected) {
+  if (busy.value || dialog.value?.open) return;
+  if (connected) refresh(true);
+  else {
+    state.disconnected = true;
+    for (const row of state.accounts) row.online = null;
   }
 }
 defineExpose({ refresh, updatePresence });
 
 async function turnPage(delta) {
-  page.value += delta;
+  await turn(delta);
   await nextTick();
   list.value.focus({ preventScroll: true });
-  list.value.scrollIntoView({ block: "start" });
+  list.value.closest("[data-admin-section]").scrollIntoView({ block: "start", behavior: "instant" });
 }
 
 async function open(row, kind) {
@@ -116,9 +72,10 @@ async function apply() {
     if (confirmation.value !== row.username) return;
     Object.assign(data, { confirmUsername: confirmation.value, posts: row.posts, resources: row.resources });
   }
-  busy.value = true;
+  saving.value = true;
   try {
-    update(await api(endpoint + "/" + row.id, data));
+    await api(endpoint + "/" + row.id, { ...data, compact: true });
+    await refresh();
     if (kind === "delete") emit("deleted", row.id);
     const outcome = {
       restrict: "已限制登录 " + durations.find(([n]) => n === hours.value)[1],
@@ -128,11 +85,12 @@ async function apply() {
   } catch (reason) {
     error.value = reason.message;
   } finally {
-    busy.value = false;
+    saving.value = false;
     dialog.value.close();
   }
   await nextTick();
   const button = document.getElementById("account-row-" + row.id)?.querySelector("button");
+  if (list.value.closest("[hidden]")) return;
   if (button) button.focus({ preventScroll: true });
   else search.value.focus();
 }
@@ -140,13 +98,19 @@ async function apply() {
 
 <template>
   <div class="accounts-toolbar">
-    <p>共 <strong>{{ accounts.length }}</strong> 个账号<span>普通会员 {{ members }} · 管理员 {{ accounts.length - members }}</span></p>
-    <button class="button button-outline" type="button" :disabled="busy" @click="refresh">刷新列表</button>
+    <p>共 <strong>{{ amount }}</strong> 个账号<span>普通会员 {{ members }} · 管理员 {{ amount - members }}</span></p>
+    <div class="accounts-quick">
+      <button class="button button-outline online-filter" type="button" :aria-pressed="onlineOnly"
+        aria-controls="account-list" @click="onlineOnly = !onlineOnly">
+        {{ reconnecting ? "正在重连…" : "仅看在线 · " + onlineCount }}
+      </button>
+      <button class="button button-outline" type="button" :disabled="busy" @click="refresh">刷新列表</button>
+    </div>
   </div>
   <p class="presence-note">每 5 秒更新在线人数。统计近 15 秒活跃的登录，同一浏览器多个标签页只算一次。</p>
   <div class="accounts-filters">
     <AdminSearch ref="search" id="account-search" v-model="query" label="搜索账号" controls="account-list"
-      placeholder="用户名或账号 ID" :announcement="filtered.length + ' 个账号符合条件'" />
+      placeholder="用户名或账号 ID" :announcement="total + ' 个账号符合条件'" />
     <label>账号角色
       <select v-model="role" aria-controls="account-list">
         <option value="">全部角色</option>
@@ -169,7 +133,7 @@ async function apply() {
       </thead>
       <tbody>
         <tr v-for="row in rows" :id="'account-row-' + row.id" :key="row.id">
-          <th scope="row">{{ row.username }}<small>#{{ row.id }}{{ row.id === currentId ? ' · 当前账号' : '' }}</small></th>
+          <th scope="row">{{ row.username }}<small>#{{ row.id }}{{ row.id === state.currentId ? ' · 当前账号' : '' }}</small></th>
           <td class="account-role">{{ roles[row.role] }}</td>
           <td class="account-access">
             <span :class="'access-' + row.status">{{ statuses[row.status] }}</span>
@@ -194,10 +158,10 @@ async function apply() {
       </tbody>
     </table>
     <div v-if="rows.length" class="accounts-paging">
-      <span>共 {{ filtered.length }} 个结果</span>
-      <button class="button button-outline" type="button" :disabled="page <= 1" @click="turnPage(-1)">上一页</button>
+      <span>共 {{ total }} 个结果</span>
+      <button class="button button-outline" type="button" :disabled="busy || page <= 1" @click="turnPage(-1)">上一页</button>
       <span>{{ page }} / {{ pages }}</span>
-      <button class="button button-outline" type="button" :disabled="page >= pages" @click="turnPage(1)">下一页</button>
+      <button class="button button-outline" type="button" :disabled="busy || page >= pages" @click="turnPage(1)">下一页</button>
     </div>
   </div>
 

@@ -1,0 +1,113 @@
+.photo-dialog {
+  width: min(1100px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  padding: 0;
+  border: 1px solid #355475;
+  border-radius: 8px;
+  background: #132b46;
+  color: #edf5ff;
+  box-shadow: 0 20px 64px #061323a8;
+  overscroll-behavior: contain;
+}
+
+.photo-dialog::backdrop {
+  background: #081423e8;
+}
+
+.photo-dialog-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px clamp(9px, 2vw, 18px);
+  padding: 7px clamp(9px, 2vw, 18px);
+}
+
+.photo-dialog h2 {
+  flex: 1 1 14rem;
+  color: inherit;
+  font-size: clamp(1rem, 2vw, 1.25rem);
+  overflow-wrap: anywhere;
+}
+
+.photo-dialog-navigation, .photo-dialog-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.photo-dialog-actions {
+  margin-inline-start: auto;
+}
+
+.photo-dialog-count {
+  color: #d0e5fb;
+  font: .87rem Consolas, monospace;
+  white-space: nowrap;
+}
+
+.photo-dialog-header :is(button, a) {
+  display: grid;
+  min-height: 44px;
+  place-items: center;
+  padding-inline: 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: .84rem;
+  white-space: nowrap;
+}
+
+.photo-dialog-header button {
+  min-width: 44px;
+}
+
+.photo-dialog-header :is(button, a):hover:not([aria-disabled="true"]) {
+  border-color: #769dc3;
+  background: #244970;
+}
+
+.photo-dialog-header :focus-visible {
+  outline-color: #abdcff;
+  outline-offset: 1px;
+}
+
+.photo-dialog-navigation [aria-disabled="true"] {
+  color: #8299b1;
+  cursor: default;
+}
+
+.photo-dialog-navigation button::before {
+  width: 9px;
+  height: 9px;
+  border-block-start: 2px solid currentColor;
+  border-inline-end: 2px solid currentColor;
+  transform: rotate(45deg);
+  content: "";
+}
+
+.photo-dialog-previous::before {
+  rotate: 180deg;
+}
+
+.photo-dialog-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: min(240px, 44dvh);
+  place-items: center;
+  background: #07182b;
+  touch-action: pan-y pinch-zoom;
+}
+
+.dialog-photo {
+  max-height: 70dvh;
+}
+
+#photo-note {
+  padding: 8px clamp(9px, 2vw, 18px);
+  color: #d0e5fb;
+  font-size: .88rem;
+  overflow-wrap: anywhere;
+}

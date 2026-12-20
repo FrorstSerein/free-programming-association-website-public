@@ -229,7 +229,8 @@ function setupNavigationMotion() {
     // next frame and check for an already-playing native transition.
     arrivalFrame = requestAnimationFrame(() => {
       if (arrivalHandled) return;
-      reveal(document.getAnimations?.().some((animation) => animation.animationName === "site-page-in"));
+      reveal(document.getAnimations?.().some(({ animationName }) =>
+        animationName === "site-page-in" || animationName === "exhibit-in"));
     });
   });
   window.addEventListener("pagehide", () => {
@@ -262,11 +263,30 @@ function setupNavigationMotion() {
 }
 
 function setupSiteHeader(photoHeader) {
+  const cover = document.querySelector(".home-page .hero");
+  const copy = cover?.querySelector(".hero-copy");
+  const controls = cover?.querySelector(".hero-gallery-footer");
   let frame = 0;
 
   function update() {
     frame = 0;
-    photoHeader.classList.toggle("is-scrolled", window.scrollY > 24);
+    if (!cover) {
+      photoHeader.classList.toggle("is-scrolled", window.scrollY > 24);
+      return;
+    }
+
+    // End the transparent state just before the carousel controls reach the header.
+    const height = photoHeader.offsetHeight;
+    const solid = controls.getBoundingClientRect().top <= height + 12;
+    const copyRect = copy.getBoundingClientRect();
+    const overlap = Math.min(copyRect.height, Math.max(0, height - copyRect.top));
+    photoHeader.classList.toggle("is-scrolled", solid);
+    if (cover.style.getPropertyValue("--header-overlap") !== height + "px") {
+      cover.style.setProperty("--header-overlap", height + "px");
+    }
+    // Let the photograph show through the navigation without overlapping headings.
+    copy.style.maskImage = overlap
+      ? `linear-gradient(transparent ${overlap}px, black ${overlap + 16}px)` : "";
   }
 
   function scheduleUpdate() {
@@ -282,9 +302,10 @@ function setupSiteHeader(photoHeader) {
   window.addEventListener("scroll", scheduleUpdate, { passive: true });
   window.addEventListener("resize", scheduleUpdate);
   window.addEventListener("pageshow", scheduleUpdate);
+  if (cover && "ResizeObserver" in window) new ResizeObserver(scheduleUpdate).observe(photoHeader);
 }
 
-const narrowNavigation = window.matchMedia("(max-width: 760px)");
+const narrowNavigation = window.matchMedia("(max-width: 980px)");
 
 function setupCompactMenu(header, nav, closeSubmenu) {
   const button = document.createElement("button");
@@ -355,11 +376,15 @@ const navigationMenus = [
   ["community", "member.html#forum", [
     ["会员论坛", "member.html#forum", "chat"],
     ["会员精选", "featured.html", "star"],
+    ["训练成就", "member.html#training", "trophy"],
     ["资料分享", "member.html#resources", "folder"],
   ]],
 ];
 
 const menuIcons = {
+  home: "m3 10 9-7 9 7v11h-6v-7H9v7H3z",
+  user: "M20 21v-2a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v2M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+  spark: "M10 3Q10 11 2 12Q10 13 10 21Q11 13 19 12Q11 11 10 3M19 2v6M16 5h6",
   admin: "M12 3 3.5 6v5c0 5 3.8 8.4 8.5 11 4.7-2.6 8.5-6 8.5-11V6L12 3Z M8.5 12l2.4 2.4 4.8-5",
   book: "M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14",
   members: "M3 20v-2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v2M13 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M16 4a3 3 0 0 1 0 6M18 13q4 1 4 6",
@@ -368,23 +393,56 @@ const menuIcons = {
   photo: "M3 4h18v16H3z M3 17l5-5 4 4 4-5 5 6 M14 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0",
   trophy: "M6 3h12v5a6 6 0 0 1-12 0z M6 5H2v2q0 5 6 5 M18 5h4v2q0 5-6 5 M12 14v6 M7 21h10",
   code: "m7 7-5 5 5 5 M17 7l5 5-5 5 M14 3l-4 18",
+  stack: "M2 7l10-5 10 5-10 5Z M2 12l10 5 10-5 M2 17l10 5 10-5",
   chip: "M5 5h14v14H5z M9 9h6v6H9z M9 2v3 M15 2v3 M9 19v3 M15 19v3 M2 9h3 M2 15h3 M19 9h3 M19 15h3",
   folder: "M21 11V8a2 2 0 0 0-2-2h-7l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-1.6L22 11H6l-2 8",
   chat: "M7 15l-4 4V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2z M21 9v12l-4-3h-6 M7 8h6 M7 11h3",
   star: "m12 2 3.04 6.26 6.96.96-5 4.84 1.17 6.94L12 17.72 5.83 21 7 14.06 2 9.22 8.96 8.26Z",
 };
 
-function menuLink([label, href, icon]) {
-  const link = document.createElement("a");
-  link.href = href;
+function siteIcon(icon) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(svg.namespaceURI, "path");
   path.setAttribute("d", menuIcons[icon]);
   svg.append(path);
-  link.append(svg, label);
+  return svg;
+}
+
+function menuLink([label, href, icon]) {
+  const link = document.createElement("a");
+  link.href = href;
+  link.append(siteIcon(icon), label);
   return link;
+}
+
+function setupMobileNavigation() {
+  if (!document.body.matches(".home-page, .archive-page, .member-page")) return;
+  const bar = document.createElement("nav");
+  bar.className = "mobile-navigation";
+  bar.setAttribute("aria-label", "移动端快捷导航");
+  const routes = [
+    ["首页", "index.html#home", "home"],
+    ["活动", "activities.html", "calendar"],
+    ["练习", "index.html#exercise", "code"],
+    ["作品", "index.html#home-projects", "chip"],
+    ["我的", "member.html", "user"],
+  ];
+  const links = routes.map(menuLink);
+  bar.append(...links);
+  document.body.append(bar);
+
+  function markLocation() {
+    const samePage = links.filter(link => link.pathname === location.pathname);
+    const current = samePage.find(link => link.hash === location.hash) || samePage[0];
+    for (const link of links) {
+      if (link === current) link.setAttribute("aria-current", link.hash ? "location" : "page");
+      else link.removeAttribute("aria-current");
+    }
+  }
+  markLocation();
+  window.addEventListener("hashchange", markLocation);
 }
 
 function setupSiteNavigation() {
@@ -523,6 +581,10 @@ function setupSiteNavigation() {
 }
 
 function followLegacySection() {
+  if (location.hash === "#members" || location.hash === "#member-roster") {
+    const roster = document.getElementById("member-roster");
+    if (roster) roster.open = true;
+  }
   if (document.body.dataset.page === "home" && location.hash === "#projects") {
     location.replace("about.html#projects");
     return;
@@ -565,6 +627,193 @@ function setupSiteReveals() {
     if (item.querySelector("img")) exitObserver.observe(item);
     entranceObserver.observe(item);
   });
+}
+
+// Reuse only images that are still published, including after an album is edited.
+function setupHonorDisplay() {
+  const stage = document.querySelector(".award-stage");
+  if (!stage) return;
+
+  const cover = id => document.querySelector("#" + id + " .archive-cover img");
+  function findPhoto(id, filename) {
+    const photos = document.querySelectorAll("#" + id + " .archive-media img");
+    return [...photos].find(image => new URL(image.src).pathname.endsWith("/" + filename + ".webp"));
+  }
+
+  const frames = [
+    cover("honor-awards-2026"),
+    cover("honor-may-fourth"),
+    findPhoto("honor-may-fourth", "society-003") || cover("honor-wall")
+  ].filter(Boolean);
+  if (frames.length) {
+    for (const source of frames) {
+      const frame = document.createElement("span");
+      frame.className = "award-frame";
+      const image = source.cloneNode();
+      image.loading = "eager";
+      image.alt = "";
+      frame.append(image);
+      stage.append(frame);
+    }
+    stage.parentElement.classList.add("has-awards");
+  }
+
+  // Use landscape covers on the shelves without changing any gallery links or order.
+  for (const [id, filename] of [["honor-awards-2026", "awards-2026-003"], ["honor-awards-history", "awards-history-009"]]) {
+    const photo = findPhoto(id, filename);
+    if (photo && cover(id)) cover(id).src = photo.src;
+  }
+
+  for (const album of document.querySelectorAll(".archive-groups > div")) {
+    album.setAttribute("data-reveal", "");
+    const details = album.querySelector("details");
+    album.querySelector(".archive-count").prepend(siteIcon("stack"));
+    const intro = album.querySelector(".archive-intro");
+    if (intro) {
+      if (album.id === "research-detail") {
+        const description = document.createElement("span");
+        description.className = "archive-intro";
+        description.textContent = [...intro.children].map(p => p.textContent).join("\n");
+        album.querySelector(".archive-group-title").append(description);
+        intro.remove();
+      } else {
+        details.querySelector("summary").after(intro);
+      }
+    }
+    // Opening a card moves its gallery onto a full row. Keep its control in view.
+    details.addEventListener("toggle", () => {
+      if (album.closest("[hidden]")) return;
+      const box = details.querySelector("summary").getBoundingClientRect();
+      if (box.top < 84 || box.bottom > window.innerHeight - 64) {
+        album.scrollIntoView({ block: "start", behavior: navigationMotion.matches ? "smooth" : "instant" });
+      }
+    });
+  }
+}
+
+function setupResultCounters() {
+  const row = document.querySelector(".home-results, .honor-totals");
+  if (!row || !navigationMotion.matches || !("IntersectionObserver" in window)) return;
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    const counters = [...row.querySelectorAll("strong, dd")].map(item => {
+      const node = item.firstChild;
+      const label = node?.data || "";
+      return { node, label, value: parseInt(label.match(/\d+/)?.[0], 10) };
+    }).filter(counter => Number.isFinite(counter.value));
+    const start = performance.now();
+    function draw(now) {
+      const elapsed = navigationMotion.matches && !document.hidden ? now - start : 2000;
+      counters.forEach(({ node, label, value }, index) => {
+        const progress = Math.min(1, Math.max(0, (elapsed - index * 100) / 1400));
+        const current = Math.round(value * (1 - (1 - progress) ** 4));
+        node.data = label.replace(/\d+/, String(current));
+      });
+      if (elapsed < 1400 + counters.length * 100) requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+  }, { threshold: .25 });
+  observer.observe(row);
+}
+
+// A single, viewport-bound canvas for the two covers. No frames below the fold.
+function setupCoverLight() {
+  const canvas = document.querySelector(".cover-light");
+  const ctx = canvas?.getContext("2d");
+  if (!ctx) return;
+  const gold = document.body.classList.contains("honors-page");
+  const tint = gold ? "#ffcf76" : "#89eaff";
+  const points = Array.from({ length: gold ? 150 : 90 }, () => ({
+    x: Math.random(), y: .15 + Math.random() * .73,
+    radius: .45 + Math.random() * 1.35, phase: Math.random() * Math.PI * 2
+  }));
+  let width, height, colors, frame = 0, last = 0, visible = true;
+
+  function paint(time) {
+    ctx.clearRect(0, 0, width, height);
+    const shift = Math.sin(time * .72) * height * .02;
+    if (gold) {
+      ctx.strokeStyle = colors;
+      ctx.lineWidth = .8;
+      for (let i = 0; i < 17; i++) {
+        ctx.beginPath();
+        ctx.globalAlpha = .14 + i * .017;
+        ctx.moveTo(0, height * .65 + i * 4);
+        ctx.bezierCurveTo(width * .24, height * 1.23 - i * 7, width * .46, height * .77 - i * 3, width * .68, height * .74 + shift + i * 3);
+        ctx.quadraticCurveTo(width * .88, height * .82, width, height * .59 + shift - i * 6);
+        ctx.stroke();
+      }
+    } else {
+      ctx.save();
+      ctx.globalAlpha = .24 + .06 * Math.sin(time);
+      ctx.translate(width * (.62 + .14 * Math.cos(time * .45)), height * .91 + shift);
+      ctx.scale(width * .42, height * .19);
+      ctx.fillStyle = colors;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+    points.forEach(({ x, y, phase, radius }, i) => {
+      if (width < 700 && (i % 2 || y < .55)) return;
+      if (x < .5 && y < .75 || gold && x > .53 && x < .84 && y > .27 && y < .8) return;
+      const px = x * width + Math.cos(time * .6 + phase) * 9;
+      const py = y * height + Math.sin(time * .7 + phase) * 10;
+      ctx.globalAlpha = .48 + .43 * Math.cos(time * 1.6 + phase);
+      ctx.fillStyle = i % 3 ? tint : "#fff";
+      ctx.beginPath();
+      ctx.arc(px, py, radius, 0, 2 * Math.PI);
+      ctx.fill();
+      if (i % 9 === 0) {
+        ctx.fillRect(px - 4, py - .5, 8, 1);
+        ctx.fillRect(px - .5, py - 4, 1, 8);
+      }
+    });
+  }
+
+  function tick(now) {
+    if (now - last >= 40) {
+      paint(now / 1000);
+      last = now;
+    }
+    frame = requestAnimationFrame(tick);
+  }
+  function sync() {
+    cancelAnimationFrame(frame);
+    if (!document.hidden && visible && navigationMotion.matches) frame = requestAnimationFrame(tick);
+    canvas.closest(".hero").classList.toggle("cover-idle", !visible || document.hidden);
+  }
+  function resize() {
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    const scale = Math.min(1.5, window.devicePixelRatio || 1);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    if (gold) {
+      colors = ctx.createLinearGradient(0, 0, width, 0);
+      colors.addColorStop(0, tint);
+      colors.addColorStop(.3, "#7cb0df");
+      colors.addColorStop(.76, "#3867ba");
+      colors.addColorStop(1, "#ffdf8d");
+    } else {
+      colors = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      colors.addColorStop(0, tint);
+      colors.addColorStop(1, "#89eaff00");
+    }
+    paint(0);
+  }
+
+  resize();
+  if ("ResizeObserver" in window) new ResizeObserver(resize).observe(canvas);
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    }).observe(canvas);
+  }
+  document.addEventListener("visibilitychange", sync);
+  navigationMotion.addEventListener("change", sync);
+  sync();
 }
 
 function setupArchiveFilters() {
@@ -651,390 +900,6 @@ function setupArchiveGroups() {
   });
 }
 
-function setupGallery(gallery) {
-  const stage = gallery.querySelector(".gallery-stage");
-  const slides = [...gallery.querySelectorAll(".gallery-slide")];
-  const images = slides.map((slide) => slide.querySelector("img"));
-  const controls = gallery.querySelector(".gallery-controls");
-  const selectors = gallery.querySelector(".gallery-pagination, .hero-gallery-pagination");
-  const selectorButtons = [...selectors.querySelectorAll("button")];
-  const previous = controls.querySelector(".gallery-previous");
-  const next = controls.querySelector(".gallery-next");
-  const caption = gallery.querySelector(".gallery-caption-title");
-  const count = gallery.querySelector(".gallery-count");
-  const announcement = gallery.querySelector(".gallery-announcement");
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const imageRequests = new Map();
-  const decodedImages = new Set();
-  const slideDelay = 2000; // Interval between the starts of successive slides.
-  const destination = gallery.closest(".hero")?.querySelector(".slide-destination");
-  const preloadDelay = 500;
-  const transitionDuration = Number(gallery.dataset.transitionMs);
-  const visibleThreshold = 0.2;
-  const hoverTargets = destination
-    ? [previous, next, selectors, destination, ...stage.querySelectorAll(".gallery-slide a[href]")]
-    : [stage, selectors];
-  let currentSlide = 0;
-  let requestedSlide = 0;
-  let stageVisible = false;
-  let hoveredControl;
-  let manualPending = false;
-  let manualRevision = 0;
-  let timerRevision = 0;
-  let transition;
-  let swipe;
-  let suppressSwipeClick = false;
-  let slideTimer;
-  let preloadTimer;
-
-  function loadImage(index, priority = "low") {
-    const image = images[index];
-    if (decodedImages.has(image)) return Promise.resolve(true);
-    const pending = imageRequests.get(image);
-    if (pending) {
-      if (image.dataset.src && priority === "auto") {
-        image.fetchPriority = priority;
-      }
-      return pending;
-    }
-
-    if (image.dataset.src && !image.hasAttribute("src")) {
-      image.fetchPriority = priority;
-      image.src = image.dataset.src;
-    }
-    const request = image.decode().then(() => {
-      decodedImages.add(image);
-      return true;
-    }, () => {
-      if (image.dataset.src) {
-        image.removeAttribute("src");
-      }
-      return false;
-    }).finally(() => imageRequests.delete(image));
-    imageRequests.set(image, request);
-    return request;
-  }
-
-  function canRotate() {
-    const focus = document.activeElement;
-    const keyboardFocused = (gallery.contains(focus) || focus === destination) && focus?.matches(":focus-visible");
-    return stageVisible && !manualPending && !hoveredControl && !swipe &&
-      !document.hidden && !reducedMotion.matches && !keyboardFocused;
-  }
-
-  async function updateTimer() {
-    const revision = ++timerRevision;
-    clearTimeout(slideTimer);
-    clearTimeout(preloadTimer);
-    if (!canRotate()) {
-      return;
-    }
-
-    await loadImage(currentSlide);
-    if (revision !== timerRevision || !canRotate()) {
-      return;
-    }
-    const nextSlide = (currentSlide + 1) % slides.length;
-
-    // Let the visible photo settle before fetching one upcoming photo.
-    preloadTimer = setTimeout(() => {
-      if (canRotate()) {
-        loadImage(nextSlide);
-      }
-    }, preloadDelay);
-    slideTimer = setTimeout(async () => {
-      if (!canRotate()) {
-        return;
-      }
-      const ready = await loadImage(nextSlide);
-      if (revision !== timerRevision || !canRotate()) {
-        return;
-      }
-      if (ready) showSlide(nextSlide, 1);
-      updateTimer();
-    }, slideDelay);
-  }
-
-  function finishTransition() {
-    if (!transition) return;
-    const { outgoing, animations } = transition;
-    transition = undefined;
-    outgoing.classList.remove("is-leaving");
-    animations.forEach((animation) => animation.cancel());
-  }
-
-  function showSlide(nextSlide, direction) {
-    if (nextSlide === currentSlide) return;
-    finishTransition();
-    const outgoing = slides[currentSlide];
-    const incoming = slides[nextSlide];
-    if (outgoing.contains(document.activeElement)) {
-      selectorButtons[nextSlide].focus({ preventScroll: true });
-    }
-    if (hoveredControl && outgoing.contains(hoveredControl)) hoveredControl = undefined;
-    outgoing.inert = true;
-    outgoing.classList.remove("is-current");
-    outgoing.setAttribute("aria-hidden", "true");
-    selectorButtons[currentSlide].setAttribute("aria-pressed", "false");
-    requestedSlide = currentSlide = nextSlide;
-    incoming.classList.add("is-current");
-    incoming.removeAttribute("aria-hidden");
-    incoming.inert = false;
-    selectorButtons[currentSlide].setAttribute("aria-pressed", "true");
-    caption.textContent = incoming.dataset.caption;
-    count.textContent = [currentSlide + 1, slides.length].join(" / ");
-    if (destination) {
-      const link = incoming.querySelector("a[href]");
-      destination.href = link?.href || "#about";
-      destination.textContent = link ? incoming.dataset.action : "了解协会";
-    }
-
-    if (!stageVisible || document.hidden || reducedMotion.matches || !incoming.animate) return;
-    outgoing.classList.add("is-leaving");
-    const options = { duration: transitionDuration, easing: "cubic-bezier(.25, .65, .3, 1)", fill: "both" };
-    const animations = [
-      outgoing.animate([{ transform: "translateX(0)" }, { transform: `translateX(${-direction * 100}%)` }], options),
-      incoming.animate([{ transform: `translateX(${direction * 100}%)` }, { transform: "translateX(0)" }], options)
-    ];
-    const finished = Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
-      if (transition?.finished === finished) finishTransition();
-    });
-    transition = { outgoing, animations, finished };
-  }
-
-  async function selectSlide(index, direction) {
-    const revision = ++manualRevision;
-    const nextSlide = (index + slides.length) % slides.length;
-    requestedSlide = nextSlide;
-    manualPending = true;
-    updateTimer();
-
-    const ready = await loadImage(nextSlide, "auto");
-    if (revision !== manualRevision) {
-      return;
-    }
-    manualPending = false;
-    if (ready) {
-      showSlide(nextSlide, direction);
-      announcement.textContent = `第 ${currentSlide + 1} 张，共 ${slides.length} 张。${caption.textContent}`;
-    } else {
-      requestedSlide = currentSlide;
-      announcement.textContent = "照片加载失败，仍显示当前照片。";
-    }
-    updateTimer();
-  }
-
-  function step(direction) {
-    selectSlide(requestedSlide + direction, direction);
-  }
-
-  previous.addEventListener("click", () => step(-1));
-  next.addEventListener("click", () => step(1));
-  selectorButtons.forEach((button, index) => button.addEventListener("click", () => {
-    selectSlide(index, index < currentSlide ? -1 : 1);
-  }));
-  gallery.addEventListener("keydown", (event) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-      return;
-    }
-    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-      event.preventDefault();
-      step(event.key === "ArrowRight" ? 1 : -1);
-    }
-  });
-
-  controls.querySelectorAll(".gallery-edge").forEach((edge) => {
-    edge.addEventListener("pointerenter", (event) => {
-      if (event.pointerType === "mouse") edge.classList.add("is-pointer-near");
-    });
-    edge.addEventListener("pointerleave", (event) => {
-      if (event.pointerType === "mouse") edge.classList.remove("is-pointer-near");
-    });
-  });
-  hoverTargets.forEach((target) => {
-    target.addEventListener("pointerenter", (event) => {
-      if (event.pointerType !== "mouse") return;
-      hoveredControl = target;
-      updateTimer();
-    });
-    target.addEventListener("pointerleave", () => {
-      if (hoveredControl !== target) return;
-      hoveredControl = undefined;
-      updateTimer();
-    });
-  });
-
-  stage.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary) return;
-    suppressSwipeClick = false;
-    if (event.pointerType === "mouse" || event.target.closest("button")) {
-      return;
-    }
-    swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    updateTimer();
-  }, { passive: true });
-  stage.addEventListener("pointerup", (event) => {
-    if (swipe?.id !== event.pointerId) return;
-    const dx = event.clientX - swipe.x;
-    const dy = event.clientY - swipe.y;
-    swipe = undefined;
-    if (Math.abs(dx) >= 40 && Math.abs(dx) > 1.25 * Math.abs(dy)) {
-      suppressSwipeClick = true;
-      step(dx < 0 ? 1 : -1);
-    } else {
-      updateTimer();
-    }
-  }, { passive: true });
-  stage.addEventListener("pointercancel", (event) => {
-    if (swipe?.id !== event.pointerId) return;
-    swipe = undefined;
-    updateTimer();
-  });
-
-  stage.addEventListener("click", (event) => {
-    if (suppressSwipeClick && event.detail && event.target.closest(".gallery-slide a[href]")) {
-      event.preventDefault();
-      suppressSwipeClick = false;
-    }
-  }, true);
-
-  destination?.addEventListener("focus", updateTimer);
-  destination?.addEventListener("blur", () => queueMicrotask(updateTimer));
-  gallery.addEventListener("focusin", updateTimer);
-  gallery.addEventListener("focusout", () => queueMicrotask(updateTimer));
-
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(([entry]) => {
-      const isVisible = entry.intersectionRatio >= visibleThreshold;
-      if (isVisible === stageVisible) return;
-      stageVisible = isVisible;
-      if (!stageVisible) finishTransition();
-      updateTimer();
-    }, { threshold: visibleThreshold });
-    observer.observe(stage);
-  }
-
-  function syncEnvironment() {
-    if (document.hidden) swipe = undefined;
-    if (document.hidden || reducedMotion.matches) finishTransition();
-    updateTimer();
-  }
-
-  document.addEventListener("visibilitychange", syncEnvironment);
-  reducedMotion.addEventListener("change", syncEnvironment);
-  controls.hidden = count.hidden = selectors.hidden = false;
-}
-
-// The relative photo links also work when the dialog is unavailable.
-function setupPhotoDialog(dialog) {
-  const title = dialog.querySelector("#photo-title");
-  const stage = dialog.querySelector(".photo-dialog-stage");
-  const photo = dialog.querySelector(".dialog-photo");
-  const note = dialog.querySelector("#photo-note");
-  const original = dialog.querySelector(".dialog-original");
-  const navigation = dialog.querySelector(".photo-dialog-navigation");
-  const previous = navigation.querySelector(".photo-dialog-previous");
-  const next = navigation.querySelector(".photo-dialog-next");
-  const count = navigation.querySelector(".photo-dialog-count");
-  const previewLinks = "a[data-photo-preview], a.record-photo, .archive-media a[href]";
-  let opener;
-  let links = [];
-  let index = 0;
-  let swipe;
-  let openRevision = 0;
-
-  document.querySelectorAll(previewLinks).forEach((link) => {
-    link.setAttribute("aria-haspopup", "dialog");
-  });
-
-  function showPhoto(position) {
-    const link = links[position];
-    if (!link) return;
-    index = position;
-    const record = link.closest(".activity-card, .honors-panel, .archive-record, figure");
-    const preview = link.querySelector("img") || record?.querySelector("img");
-    title.textContent = link.dataset.photoTitle || record?.querySelector("h3, figcaption")?.textContent.trim() || preview?.alt || "照片";
-    note.textContent = link.dataset.photoNote || record?.querySelector(".record-source")?.textContent.trim() || "";
-    note.hidden = !note.textContent;
-    photo.alt = preview?.alt || title.textContent;
-    photo.src = link.href;
-    original.href = link.href;
-    navigation.hidden = links.length < 2;
-    if (!navigation.hidden) {
-      count.textContent = `${position + 1} / ${links.length}`;
-      previous.setAttribute("aria-disabled", String(position === 0));
-      next.setAttribute("aria-disabled", String(position === links.length - 1));
-    }
-  }
-
-  document.addEventListener("click", (event) => {
-    const link = event.target.closest(previewLinks);
-    if (!link || event.defaultPrevented || !isPrimaryActivation(event)) {
-      return;
-    }
-
-    const group = link.closest(".archive-media, .record-photos");
-    links = group ? [...group.querySelectorAll(previewLinks)] : [link];
-    showPhoto(links.indexOf(link));
-    opener = link;
-    swipe = undefined;
-    openRevision++;
-    dialog.showModal();
-    event.preventDefault();
-  });
-
-  previous.addEventListener("click", () => showPhoto(index - 1));
-  next.addEventListener("click", () => showPhoto(index + 1));
-
-  dialog.addEventListener("keydown", (event) => {
-    if (navigation.hidden || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-      event.preventDefault();
-      showPhoto(index + (event.key === "ArrowRight" ? 1 : -1));
-    }
-  });
-
-  stage.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.pointerType === "mouse" || navigation.hidden) return;
-    swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
-  }, { passive: true });
-
-  stage.addEventListener("pointerup", (event) => {
-    if (swipe?.id !== event.pointerId) return;
-    const dx = event.clientX - swipe.x;
-    const dy = event.clientY - swipe.y;
-    swipe = undefined;
-    if (Math.abs(dx) >= 40 && Math.abs(dx) > 1.25 * Math.abs(dy)) {
-      showPhoto(index + (dx < 0 ? 1 : -1));
-    }
-  }, { passive: true });
-
-  stage.addEventListener("pointercancel", (event) => {
-    if (swipe?.id === event.pointerId) swipe = undefined;
-  });
-
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) {
-      dialog.close();
-    }
-  });
-
-  dialog.addEventListener("close", async () => {
-    if (dialog.open) {
-      return;
-    }
-    const revision = openRevision;
-    opener?.focus({ preventScroll: true });
-    if (typeof dialog.getAnimations === "function") {
-      const animations = dialog.getAnimations();
-      await Promise.allSettled(animations.map((animation) => animation.finished));
-    }
-    if (revision === openRevision && !dialog.open) {
-      photo.removeAttribute("src");
-    }
-  });
-}
-
 function displayOccasion() {
   const banner = document.querySelector("[data-occasion]");
   if (!banner) return;
@@ -1052,6 +917,12 @@ function displayOccasion() {
     banner.textContent = message;
     banner.hidden = false;
   }
+}
+
+function showTrainingAwards() {
+  import("./achievements.js").then(module => module.checkAwards()).catch(() => {
+    // If loading failed, the next heartbeat can try again.
+  });
 }
 
 // One visible tab is sufficient to keep its browser session online. Heartbeats
@@ -1093,7 +964,10 @@ function watchSessionActivity(report, currentAdminOnly) {
       }
       if (!response.ok) throw new Error();
       const result = await response.json();
-      if (controller === flight) report?.(result, currentOnly);
+      if (controller === flight) {
+        report?.(result, currentOnly);
+        if (result.achievementPending) showTrainingAwards();
+      }
     } catch {
       if (controller === flight) report?.(null, currentOnly);
     } finally {
@@ -1119,15 +993,27 @@ displayOccasion();
 const photoHeader = document.querySelector(":is(.home-page, .archive-page) .site-header");
 if (photoHeader) setupSiteHeader(photoHeader);
 setupSiteNavigation();
+setupMobileNavigation();
+for (const node of document.querySelectorAll("[data-icon]")) node.append(siteIcon(node.dataset.icon));
 if (["home", "archive-legacy"].includes(document.body.dataset.page)) {
   followLegacySection();
   window.addEventListener("hashchange", followLegacySection);
 }
+if (document.querySelector(".cover-light")) {
+  setupHonorDisplay();
+  setupResultCounters();
+  setupCoverLight();
+}
 setupArchiveFilters();
 setupSiteReveals();
 setupArchiveGroups();
-document.querySelectorAll("[data-gallery]").forEach(setupGallery);
-
-const photoDialog = document.querySelector(".photo-dialog");
-if (typeof photoDialog?.showModal === "function") setupPhotoDialog(photoDialog);
+if (document.querySelector(".photo-dialog") && !document.querySelector("[data-gallery]")) {
+  // Older preview servers can serve only the original asset names.
+  const album = document.body.hasAttribute("data-album-module") ? import("./photo-dialog.js") : import("./home.js");
+  album.catch(() => { /* Photo links still open the original images. */ });
+}
 setupNavigationMotion();
+
+if (document.body.matches(".home-page, .about-page, .honors-page, .login-page") || document.querySelector("[data-robot-demo], [data-corner]")) {
+  import("./discover.js").catch(() => { /* Optional effects must never block navigation. */ });
+}

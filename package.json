@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build && esbuild community.js --bundle --format=esm --target=es2020 --minify --outfile=site-build/community.js"
+    "build": "node tools/build.mjs",
+    "check:build": "node tools/build.mjs --check"
   },
   "dependencies": {
     "vue": "3.5.26"

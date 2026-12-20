@@ -16,4 +16,10 @@ gateway/target/
 *.har
 *.log
 *.bak
+*.dpapi
+*.vault
+*.recovery
+*.encdb
+*.sqlite3-journal
+*.protecting*
 .venv/

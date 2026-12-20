@@ -11,7 +11,7 @@ SENSITIVE_FILES = re.compile(
     r"(^|/)(?:\.env(?:\..*)?|\.preview-data|\.ssh|\.aws|node_modules|__pycache__|"
     r"credentials?(?:\..*)?|secrets?(?:\..*)?|\.npmrc|\.netrc|\.pypirc|\.git-credentials|id_rsa|id_ed25519)(?:/|$)"
     r"|\.(?:db|db3|sqlite3?|sql|dump)(?:-(?:shm|wal|journal))?$"
-    r"|\.(?:pem|der|key|p12|pfx|jks|kdbx|har|log|bak|zip|gz|7z|rar|tar|csv|xlsx?|docx?|pdf|pyc)$", re.I,
+    r"|\.(?:dpapi|vault|recovery|encdb|pem|der|key|p12|pfx|jks|kdbx|har|log|bak|zip|gz|7z|rar|tar|csv|xlsx?|docx?|pdf|pyc)$", re.I,
 )
 RULES = {
     "private key": re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"),

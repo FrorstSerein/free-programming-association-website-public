@@ -200,6 +200,7 @@ function setupRobotDemo(demo) {
       const observedObject = scene[transfer.to];
       if (observedObject === transfer.object && scene.gripper === null && !scene.gripper_closed) {
         showStep("done", `复查通过。${blockNames[observedObject]}在右侧托盘，夹爪为空。`);
+        board.dispatchEvent(new Event("club:delivered", { bubbles: true }));
       } else {
         showStep("stopped", "复查失败。请重新观察右侧托盘和夹爪状态。");
       }
@@ -215,3 +216,26 @@ function setupRobotDemo(demo) {
 
 const demo = document.querySelector("[data-robot-demo]");
 if (demo) setupRobotDemo(demo);
+
+for (const prompt of document.querySelectorAll(".agi-robot-build blockquote")) {
+  const heading = prompt.previousElementSibling;
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "agi-copy-prompt";
+  copy.textContent = "复制提示词";
+  copy.setAttribute("aria-live", "polite");
+  let resetLabel;
+  copy.addEventListener("click", async () => {
+    clearTimeout(resetLabel);
+    const text = Array.from(prompt.children, line => line.textContent.trim()).join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      copy.textContent = "已复制";
+    } catch {
+      window.getSelection()?.selectAllChildren(prompt);
+      copy.textContent = "请手动复制";
+    }
+    resetLabel = setTimeout(() => { copy.textContent = "复制提示词"; }, 2500);
+  });
+  heading.append(copy);
+}

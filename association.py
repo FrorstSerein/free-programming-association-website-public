@@ -1,55 +1,71 @@
-import base64
-import binascii
 from contextlib import contextmanager
+from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import date
 from functools import lru_cache
 import hashlib
 import hmac
 from http.cookies import CookieError, SimpleCookie
-from io import BytesIO
 import json
 import logging
 from pathlib import Path
 import re
 import secrets
-import sqlite3
 import time
-from unicodedata import category as unicode_category, normalize
-from urllib.parse import parse_qs, quote, unquote, urlsplit
-from zipfile import ZIP_STORED, ZipFile
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import account_admin
+import attachments
+from attachments import REQUEST_LIMIT
+import entries
+import site_editor
+import admin_pages
+from request_errors import RequestError
+import practice
 import registration
+import secure_db
+from secure_db import sqlite3
+from key_vault import Locked
 import site_content
+import training
+import vjudge_import
 import xiaoyou
-from image_metadata import images_by_parent
 
 
 SITE = Path(__file__).resolve().parent
 SESSION_COOKIE = "association_session"
 SESSION_SECONDS = 7 * 24 * 60 * 60
-IMAGE_LIMIT = 4 * 1024 * 1024
-FILE_LIMIT = 8 * 1024 * 1024
-REQUEST_LIMIT = (FILE_LIMIT + 2) // 3 * 4 + 65536
 PASSWORD_ROUNDS = 600_000
 USERNAME = re.compile(r"[a-zA-Z0-9_\-\u4e00-\u9fff]{3,24}")
-POST_CATEGORIES = {"学习交流", "竞赛经验", "项目实践", "协会日常"}
-RESOURCE_CATEGORIES = {"课程资料", "算法训练", "项目参考", "其他资料"}
-IMAGE_TYPES = {
-    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
-    ".webp": "image/webp", ".gif": "image/gif",
-}
-RESOURCE_TYPES = {
-    ".pdf", ".docx", ".pptx", ".xlsx", ".zip", ".txt", ".md", ".csv",
-    ".py", ".c", ".cpp", ".h", ".java", ".json", *IMAGE_TYPES,
-}
 PUBLIC_FILES = {
     "/login.html": "text/html; charset=utf-8",
+    "/home.css": "text/css; charset=utf-8",
+    "/home.js": "text/javascript; charset=utf-8",
+    "/training.js": "text/javascript; charset=utf-8",
+    "/member.css": "text/css; charset=utf-8",
+    "/admin.css": "text/css; charset=utf-8",
+    "/training.css": "text/css; charset=utf-8",
+    "/achievements.js": "text/javascript; charset=utf-8",
+    "/api-client.js": "text/javascript; charset=utf-8",
     "/styles.css": "text/css; charset=utf-8",
     "/xiaoyou.css": "text/css; charset=utf-8",
     "/xiaoyou.js": "text/javascript; charset=utf-8",
+    "/guide-events.js": "text/javascript; charset=utf-8",
     "/script.js": "text/javascript; charset=utf-8",
+    "/photo-dialog.js": "text/javascript; charset=utf-8",
+    "/discover.js": "text/javascript; charset=utf-8",
+    "/secret-input.js": "text/javascript; charset=utf-8",
+    "/night-sky.js": "text/javascript; charset=utf-8",
+    "/reconstruct.js": "text/javascript; charset=utf-8",
+    "/snake.js": "text/javascript; charset=utf-8",
+    "/snake-art.js": "text/javascript; charset=utf-8",
+    "/snake.css": "text/css; charset=utf-8",
+    "/discover-panels.js": "text/javascript; charset=utf-8",
+    "/corner-scenes.js": "text/javascript; charset=utf-8",
+    "/discover-art.js": "text/javascript; charset=utf-8",
+    "/login-geometry.js": "text/javascript; charset=utf-8",
+    "/discover.css": "text/css; charset=utf-8",
+    "/lost.js": "text/javascript; charset=utf-8",
+    "/lost.css": "text/css; charset=utf-8",
     "/agi-robot.js": "text/javascript; charset=utf-8",
     "/site-build/community.js": "text/javascript; charset=utf-8",
     "/site-build/portal.js": "text/javascript; charset=utf-8",
@@ -65,23 +81,9 @@ MEMBER_PAGES = {
 }
 ASSET = re.compile(r"/assets/(?:archive/|carousel/)?[a-z0-9-]+\.(?:webp|png)")
 STATIC_LINK = re.compile(rb'\b(?:src|href)="([a-zA-Z0-9./_-]+)"')
-ENTRY_COLUMNS = """
-    entries.id, kind, category, title, body, created_at, owner_id,
-    username AS author, filename, hidden, featured
-"""
-
-
-class RequestError(Exception):
-    def __init__(self, status, message):
-        super().__init__(message)
-        self.status = status
-
-
 @contextmanager
-def database(path):
-    db = sqlite3.connect(path)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA foreign_keys = ON")
+def database(path, *, create=False):
+    db = secure_db.connect(path, create=create)
     try:
         with db:
             yield db
@@ -91,11 +93,13 @@ def database(path):
 
 def initialize(path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with database(path) as db:
+    if path.exists() and secure_db.is_plain(path):
+        raise Locked("发现旧版明文数据库。请停服并运行 migrate_database.py 进行校验和加密迁移。")
+    with database(path, create=True) as db:
         db.execute("PRAGMA journal_mode = WAL")
         db.executescript("""
             CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                id INTEGER PRIMARY KEY, username BLOB NOT NULL UNIQUE, username_box BLOB NOT NULL,
                 salt BLOB NOT NULL, password BLOB NOT NULL,
                 role TEXT NOT NULL CHECK (role IN ('member', 'admin'))
             );
@@ -103,6 +107,13 @@ def initialize(path):
                 token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
                 expires_at INTEGER NOT NULL, last_seen INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE IF NOT EXISTS write_receipts (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                path TEXT NOT NULL, request_id TEXT NOT NULL, digest BLOB NOT NULL,
+                status INTEGER NOT NULL, result TEXT NOT NULL, expires INTEGER NOT NULL,
+                PRIMARY KEY(user_id, path, request_id)
+            );
+            CREATE INDEX IF NOT EXISTS receipts_by_expiry ON write_receipts(expires);
             CREATE TABLE IF NOT EXISTS entries (
                 id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES users(id),
                 kind TEXT NOT NULL CHECK (kind IN ('post', 'resource')),
@@ -110,6 +121,8 @@ def initialize(path):
                 created_at INTEGER NOT NULL, filename TEXT, media_type TEXT, attachment BLOB,
                 hidden INTEGER NOT NULL DEFAULT 0, featured INTEGER NOT NULL DEFAULT 0
             );
+            CREATE INDEX IF NOT EXISTS visible_featured_by_kind
+                ON entries(kind, id DESC) WHERE hidden=0 AND featured=1;
             CREATE TABLE IF NOT EXISTS entry_sequence (
                 id INTEGER PRIMARY KEY CHECK (id = 1), last_id INTEGER NOT NULL
             );
@@ -121,13 +134,28 @@ def initialize(path):
             );
             INSERT OR IGNORE INTO entry_sequence (id, last_id) VALUES (1, 0);
         """)
+        db.execute("BEGIN IMMEDIATE")
+        secure_db.upgrade_fields(db, "users", "username", "member")
+        db.commit()
         account_admin.initialize(db)
         registration.initialize(db)
         site_content.initialize(db, SITE / "site-content-seed.json")
+        practice.initialize(db)
+        training.initialize(db)
+    xiaoyou.check_configuration(path.parent)
 
 
 def hash_password(password, salt):
-    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PASSWORD_ROUNDS)
+    # Legacy PBKDF2 values are exactly 32 bytes. The extra byte versions these parameters.
+    return b"\x01" + secure_db.derive_password(password, salt)
+
+
+def verify_password(row, password):
+    if row and len(row["password"]) == 32:
+        calculated = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), row["salt"], PASSWORD_ROUNDS)
+    else:
+        calculated = hash_password(password, row["salt"] if row else bytes(16))
+    return row is not None and hmac.compare_digest(row["password"], calculated)
 
 
 def validate_username(username):
@@ -151,7 +179,8 @@ def insert_user(db, username, password, role):
     salt = secrets.token_bytes(16)
     try:
         result = db.execute(
-            "INSERT INTO users (username, salt, password, role) VALUES (?, ?, ?, ?)",
+            """INSERT INTO users (username, username_box, salt, password, role)
+               VALUES (member_tag(?1), member_seal(?1), ?2, ?3, ?4)""",
             (username, salt, hash_password(password, salt), role),
         )
     except sqlite3.IntegrityError as error:
@@ -168,167 +197,25 @@ def provision_admins(path, password):
         credentials.append((username, salt, hash_password(password, salt)))
     with database(path) as db:
         db.executemany("""
-            INSERT INTO users (username, salt, password, role) VALUES (?, ?, ?, 'admin')
-            ON CONFLICT (username) DO UPDATE SET username = excluded.username, role = 'admin',
+            INSERT INTO users (username, username_box, salt, password, role)
+            VALUES (member_tag(?1), member_seal(?1), ?2, ?3, 'admin')
+            ON CONFLICT (username) DO UPDATE SET username_box = excluded.username_box, role = 'admin',
                 salt = excluded.salt, password = excluded.password
         """, credentials)
         db.execute(f"""
             DELETE FROM sessions WHERE user_id IN (
-                SELECT id FROM users WHERE username IN ({','.join('?' for _ in usernames)})
+                SELECT id FROM users WHERE username IN ({','.join('member_tag(?)' for _ in usernames)})
             )
         """, usernames)
         # A provisioned username may previously have been a restricted member.
         db.execute(f"""
             INSERT OR REPLACE INTO account_access (user_id)
-            SELECT id FROM users WHERE username IN ({','.join('?' for _ in usernames)})
+            SELECT id FROM users WHERE username IN ({','.join('member_tag(?)' for _ in usernames)})
         """, usernames)
 
 
 def token_key(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
-def image_matches(suffix, data):
-    if suffix in {".jpg", ".jpeg"}:
-        return data.startswith(b"\xff\xd8\xff")
-    if suffix == ".png":
-        return data.startswith(b"\x89PNG\r\n\x1a\n")
-    if suffix == ".gif":
-        return data.startswith((b"GIF87a", b"GIF89a"))
-    return data.startswith(b"RIFF") and data[8:12] == b"WEBP"
-
-
-def read_package(files, *, bundle=False):
-    if not isinstance(files, list) or not files:
-        raise RequestError(400, "请先选择要上传的文件或文件夹。")
-    root = None
-    paths = {}
-    archive = BytesIO()
-    archive_size = 22  # ZIP end-of-central-directory record.
-    with ZipFile(archive, "w", compression=ZIP_STORED) as package:
-        for item in files:
-            if not isinstance(item, dict) or not isinstance(item.get("path"), str):
-                raise RequestError(400, "无法读取文件夹内的路径。")
-            path = item["path"]
-            parts = path.split("/")
-            if ((not bundle and len(parts) < 2) or len(parts[0]) > (160 if len(parts) == 1 else 156) or
-                    any(not part or part.endswith((".", " ")) for part in parts) or
-                    any(char in '<>:"\\|?*' or unicode_category(char) in {"Cc", "Cs"} for char in path)):
-                raise RequestError(400, "文件夹内含有不支持的文件路径。")
-            if bundle and len(parts) == 1 and Path(parts[-1]).suffix.lower() not in RESOURCE_TYPES:
-                raise RequestError(400, "资料包内含有不支持的文件格式。")
-            if bundle and any(re.fullmatch(r"CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]", part.split(".", 1)[0].rstrip(), re.I)
-                              for part in parts):
-                raise RequestError(400, "资料包内含有不支持的文件路径。")
-            path_length = len(path.encode("utf-8"))
-            if path_length > 65535:
-                raise RequestError(400, "文件夹内的文件路径太长。")
-            if root is None:
-                root = parts[0]
-            if not bundle and parts[0] != root:
-                raise RequestError(400, "每次只能上传一个文件夹。")
-
-            directory = paths
-            for part in parts[:-1]:
-                key = normalize("NFC", part).casefold() if bundle else part.casefold()
-                name, children = directory.setdefault(key, (part, {}))
-                if children is None or (bundle and part != name):
-                    raise RequestError(400, "文件夹内有重复或冲突的路径。")
-                directory = children
-            key = normalize("NFC", parts[-1]).casefold() if bundle else parts[-1].casefold()
-            if key in directory:
-                raise RequestError(400, "文件夹内有重复或冲突的路径。")
-            directory[key] = (parts[-1], None)
-
-            encoded = item.get("data")
-            if not isinstance(encoded, str):
-                raise RequestError(400, "无法读取文件夹内的文件。")
-            try:
-                data = base64.b64decode(encoded, validate=True)
-            except (ValueError, binascii.Error) as error:
-                raise RequestError(400, "无法读取文件夹内的文件。") from error
-            if bundle and len(parts) == 1 and not data:
-                raise RequestError(400, "单独上传的资料文件不能为空。")
-            # A stored ZIP entry adds two headers and two copies of its path.
-            archive_size += 76 + 2 * path_length + len(data)
-            if archive_size > FILE_LIMIT:
-                raise RequestError(400, "文件夹打包后的大小上限为 8 MB。")
-            package.writestr(path, data)
-
-    if archive.tell() > FILE_LIMIT:
-        raise RequestError(400, "文件夹打包后的大小上限为 8 MB。")
-    return ("资料包.zip" if bundle else f"{root}.zip"), None, archive.getvalue()
-
-
-def read_attachment(value, kind):
-    if value is None and kind == "post":
-        return None, None, None
-    if not isinstance(value, dict):
-        raise RequestError(400, "请先选择要上传的文件。")
-    if kind == "resource":
-        if "bundle" in value or "items" in value:
-            if value.get("bundle") is not True or "files" in value:
-                raise RequestError(400, "资料包格式无效。")
-            return read_package(value.get("items"), bundle=True)
-        if "files" in value:
-            return read_package(value["files"])
-    filename, encoded = value.get("name"), value.get("data")
-    if not isinstance(filename, str) or not re.fullmatch(r"[^\x00-\x1f\x7f/\\:]{1,160}", filename):
-        raise RequestError(400, "文件名包含不支持的字符，或长度超过 160 个字符。")
-    suffix = Path(filename).suffix.lower()
-    allowed = IMAGE_TYPES if kind == "post" else RESOURCE_TYPES
-    if suffix not in allowed:
-        raise RequestError(400, "当前不支持这种文件格式。")
-    if not isinstance(encoded, str):
-        raise RequestError(400, "无法读取文件。")
-    try:
-        data = base64.b64decode(encoded, validate=True)
-        filename.encode("utf-8")
-    except (ValueError, binascii.Error) as error:
-        raise RequestError(400, "无法读取文件。") from error
-    limit = IMAGE_LIMIT if kind == "post" else FILE_LIMIT
-    if not data or len(data) > limit:
-        raise RequestError(400, f"文件不能为空，大小上限为 {limit // (1024 * 1024)} MB。")
-    media_type = None
-    if kind == "post":
-        if not image_matches(suffix, data):
-            raise RequestError(400, "图片内容与文件格式不符。")
-        media_type = IMAGE_TYPES[suffix]
-    return filename, media_type, data
-
-
-def read_images(value):
-    if "attachments" not in value:
-        return read_attachment(value.get("attachment"), "post"), []
-    raw = value["attachments"]
-    if not isinstance(raw, list) or value.get("attachment") is not None:
-        raise RequestError(400, "图片列表格式无效。")
-    images = []
-    total = 0
-    for item in raw:
-        if not isinstance(item, dict):
-            raise RequestError(400, "图片列表格式无效。")
-        image = read_attachment(item, "post")
-        total += len(image[2])
-        if total > FILE_LIMIT:
-            raise RequestError(400, "同批图片总大小上限为 8 MB。")
-        images.append(image)
-    return (images[0], images[1:]) if images else ((None, None, None), [])
-
-
-def entry_payload(row, more):
-    entry = dict(row)
-    filename = entry.pop("filename")
-    entry["attachment"] = {"name": filename, "url": f"/api/attachments/{entry['id']}"} if filename else None
-    if entry["kind"] == "post":
-        entry["images"] = [{"id": 0, **entry["attachment"]}] if filename else []
-        entry["images"].extend(
-            {"id": image["position"], "name": image["filename"],
-             "url": f"/api/attachments/{entry['id']}/{image['position']}"} for image in more
-        )
-    entry["hidden"] = bool(entry["hidden"])
-    entry["featured"] = bool(entry["featured"])
-    return entry
 
 
 @dataclass(frozen=True)
@@ -358,6 +245,7 @@ class SiteResponse:
     status: int
     data: bytes
     headers: dict
+    stream: Iterator[bytes] | None = None
 
 
 def response(status, data=b"", content_type=None, **headers):
@@ -412,6 +300,7 @@ class SiteRequest:
         self.headers = headers
         self.path = "/"
         self.query = ""
+        self.binary = False
 
     def prepare(self):
         try:
@@ -429,11 +318,17 @@ class SiteRequest:
             if self.headers.get("Origin", origin) != origin:
                 raise RequestError(403, "当前页面无法提交此请求。")
             content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
-            if content_type != "application/json":
+            self.binary = (content_type == "application/octet-stream"
+                           and self.path in ("/api/entries", "/api/admin/site-content"))
+            if not self.binary and content_type != "application/json":
                 raise RequestError(415, "仅支持 JSON 请求。")
 
     @property
     def body_limit(self):
+        if self.binary:
+            return attachments.BINARY_LIMIT
+        if self.path.startswith("/api/training/"):
+            return 4096
         if self.path in {"/api/register", "/api/session/heartbeat"} or self.path.startswith("/api/admin/accounts/"):
             return 8192
         return xiaoyou.MAX_BODY if self.path == "/api/guide/chat" else REQUEST_LIMIT
@@ -461,17 +356,18 @@ class SiteRequest:
             return self.get(self.path, parse_qs(self.query, max_num_fields=20))
         except ValueError:
             return json_response(400, {"error": "请求地址无效。"})
-        except (RequestError, registration.VerificationError, account_admin.AccountError) as error:
+        except (RequestError, registration.VerificationError, account_admin.AccountError,
+                practice.PracticeError, training.TrainingError) as error:
             return self.error_response(error)
-        except sqlite3.Error:
-            logging.getLogger(__name__).exception("Database error")
+        except (sqlite3.Error, Locked):
+            logging.getLogger(__name__).error("Database unavailable")
             return json_response(503, {"error": "数据暂时无法访问，请稍后重试。"})
 
     @staticmethod
     def redirect(location):
         return response(303, Location=location)
 
-    def serve_file(self, path, content_type, is_public=False, db=None, *, is_admin=False, return_page=None):
+    def serve_file(self, path, content_type, is_public=False, db=None, *, is_admin=False, return_page=None, signed_in=False):
         file = SITE / path.lstrip("/")
         if not file.is_file() or not file.resolve().is_relative_to(SITE):
             raise RequestError(404, "没有找到这个页面或文件。")
@@ -485,8 +381,10 @@ class SiteRequest:
             headers["Cache-Control"] = "public, max-age=31536000, immutable" if versioned else "no-cache"
         if db is not None:
             data = site_content.render_page(db, path, data, is_admin=is_admin)
+        if path == "/404.html" and signed_in:
+            data = data.replace(b"<!-- GUIDE -->", b'<img src="/assets/xiaoyou.webp" alt="">', 1)
         if path in MEMBER_PAGES or path == "/admin.html":
-            data = data.replace(b"<body ", b"<body data-session-watch ", 1)
+            data = data.replace(b"<body ", b'<body data-session-watch data-binary-uploads data-album-module ', 1)
         if path == "/login.html":
             if return_page:
                 data = data.replace(b'data-page="login"', b'data-page="login" data-return-page="' + return_page.encode() + b'"')
@@ -497,7 +395,7 @@ class SiteRequest:
             else:
                 data = data.replace(b"data-demo-note", b"data-demo-note hidden")
                 data = data.replace(b"data-page=\"login\"", b"data-page=\"login\" data-production")
-        return response(200, data, content_type, **headers)
+        return response(404 if path == "/404.html" else 200, data, content_type, **headers)
 
     @staticmethod
     def read_json(body):
@@ -523,7 +421,8 @@ class SiteRequest:
             return None
         now = int(time.time())
         user = db.execute("""
-            SELECT users.id, username, role FROM sessions JOIN users ON users.id = sessions.user_id
+            SELECT users.id, member_name(username_box) AS username, role
+            FROM sessions JOIN users ON users.id = sessions.user_id
             JOIN account_access a ON a.user_id = users.id
             WHERE token = ? AND expires_at > ? AND a.blocked = 0 AND a.restricted_until <= ?
         """, (token_key(token), now, now)).fetchone()
@@ -558,9 +457,10 @@ class SiteRequest:
         now = int(time.time())
         db.execute("UPDATE sessions SET last_seen = ? WHERE token = ? AND last_seen < ?",
                    (now, token_key(self.cookie_token()), now - 2))
-        if not monitor:
-            return {"ok": True}
-        return account_admin.presence(db, user, now, current_only=value.get("currentOnly") is True)
+        result = account_admin.presence(db, user, now, current_only=value.get("currentOnly") is True) if monitor else {"ok": True}
+        if training.pending(db, user["id"]):
+            result["achievementPending"] = True
+        return result
 
     def session_cookie(self, token, max_age):
         secure = "; Secure" if self.config.secure_cookies else ""
@@ -578,7 +478,7 @@ class SiteRequest:
         if path == "/api/register" and value.get("action") == "send-code":
             # The same endpoint keeps both steps under the gateway's registration rate limit.
             validate_username(username)
-            if db.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
+            if db.execute("SELECT 1 FROM users WHERE username = member_tag(?)", (username,)).fetchone():
                 raise RequestError(409, "这个用户名已被使用，请返回修改。")
             receipt = self.config.verification.issue(db, username, value)
             payload = {"retryAfter": registration.COOLDOWN}
@@ -594,309 +494,55 @@ class SiteRequest:
             user = insert_user(db, username, password, "member")
             status = 201
         else:
-            row = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
-            calculated = hash_password(password, row["salt"] if row else bytes(16))
-            if not row or not hmac.compare_digest(row["password"], calculated):
+            row = db.execute("SELECT * FROM users WHERE username = member_tag(?)", (username,)).fetchone()
+            if not verify_password(row, password):
                 raise RequestError(401, "用户名或密码不正确。")
+            if len(row["password"]) == 32:
+                salt = secrets.token_bytes(16)
+                upgraded = hash_password(password, salt)
             # Provisioning can reset a password while the old password is being verified.
             db.execute("BEGIN IMMEDIATE")
-            current = db.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
-            if not current or current["salt"] != row["salt"] or current["password"] != row["password"]:
+            current = db.execute("""SELECT id, member_name(username_box) AS username, role, salt, password
+                                    FROM users WHERE id = ? AND username = member_tag(?)""",
+                                 (row["id"], username)).fetchone()
+            if not current:
                 raise RequestError(401, "用户名或密码不正确。")
+            if current["salt"] != row["salt"] or current["password"] != row["password"]:
+                if not verify_password(current, password):
+                    raise RequestError(401, "用户名或密码不正确。")
             account_admin.check_login(db, current["id"])
+            if len(current["password"]) == len(row["password"]) == 32:
+                db.execute("UPDATE users SET salt=?, password=? WHERE id=?", (salt, upgraded, current["id"]))
             user = {key: current[key] for key in ("id", "username", "role")}
             status = 200
         return status, {"user": user}, {"Set-Cookie": self.make_session(db, user)}
-
-    @staticmethod
-    def list_entries(db, path, query, user):
-        filters = []
-        parameters = []
-        if path != "/api/admin/entries":
-            kind = query.get("kind", ["post"])[0]
-            scope = query.get("scope", ["all"])[0]
-            if scope not in {"all", "mine", "featured", "projects"} or (scope == "projects" and kind != "post"):
-                raise RequestError(400, "内容筛选条件无效。")
-            if kind in {"post", "resource"}:
-                filters.append("kind = ?")
-                parameters.append(kind)
-            elif kind != "all" or scope != "mine":
-                raise RequestError(400, "内容筛选条件无效。")
-            if scope == "mine":
-                filters.append("owner_id = ?")
-                parameters.append(user["id"])
-            else:
-                filters.append("hidden = 0")
-            if scope == "featured":
-                filters.append("featured = 1")
-            elif scope == "projects":
-                filters.append("category = ?")
-                parameters.append("项目实践")
-        # The portal opts in to cursor paging. Keep the complete list for administrative search.
-        size = query.get("limit", [None])[0]
-        limit = None
-        if size is not None:
-            if not re.fullmatch(r"[1-9][0-9]?", size):
-                raise RequestError(400, "分页大小无效。")
-            limit = int(size)
-        if "before" in query:
-            before = query["before"][0]
-            if not re.fullmatch(r"[1-9][0-9]{0,18}", before) or int(before) >= 2**63:
-                raise RequestError(400, "分页位置无效。")
-            filters.append("entries.id < ?")
-            parameters.append(int(before))
-        where = f"WHERE {' AND '.join(filters)}" if filters else ""
-        rows = db.execute(f"""
-            SELECT {ENTRY_COLUMNS} FROM entries JOIN users ON users.id = owner_id
-            {where} ORDER BY entries.id DESC LIMIT ?
-        """, [*parameters, limit + 1 if limit else -1]).fetchall()
-        more = bool(limit and len(rows) > limit)
-        rows = rows[:limit]
-        post_ids = [row["id"] for row in rows if row["kind"] == "post"]
-        photos = images_by_parent(db, "entry_images", post_ids)
-        result = {"entries": [entry_payload(row, photos.get(row["id"], ())) for row in rows]}
-        if limit:
-            result["next"] = rows[-1]["id"] if more else None
-        return result
-
-    @staticmethod
-    def publish(db, value, user):
-        kind, category = value.get("kind"), value.get("category")
-        if kind not in ("post", "resource"):
-            raise RequestError(400, "请选择发布类型。")
-        categories = POST_CATEGORIES if kind == "post" else RESOURCE_CATEGORIES
-        if not isinstance(category, str) or category not in categories:
-            raise RequestError(400, "请选择内容分类。")
-        title, body = value.get("title"), value.get("body", "")
-        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 80:
-            raise RequestError(400, "标题需为 1–80 个字符。")
-        if not isinstance(body, str) or len(body.strip()) > 4000:
-            raise RequestError(400, "正文最多 4,000 个字符。")
-        try:
-            title.encode("utf-8")
-            body.encode("utf-8")
-        except UnicodeEncodeError as error:
-            raise RequestError(400, "内容包含不支持的字符。") from error
-        if kind == "post":
-            (filename, media_type, attachment), more_images = read_images(value)
-        else:
-            if "attachments" in value:
-                raise RequestError(400, "资料文件格式无效。")
-            filename, media_type, attachment = read_attachment(value.get("attachment"), kind)
-            more_images = []
-        if kind == "post" and not body.strip() and not attachment:
-            raise RequestError(400, "请填写正文或添加一张图片。")
-        # Keep attachment URLs unique even when the entry with the largest ID was deleted.
-        entry_id = db.execute("""
-            UPDATE entry_sequence SET last_id = MAX(last_id, COALESCE((SELECT MAX(id) FROM entries), 0)) + 1
-            WHERE id = 1 RETURNING last_id
-        """).fetchone()["last_id"]
-        db.execute("""
-            INSERT INTO entries (id, owner_id, kind, category, title, body, created_at, filename, media_type, attachment)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (entry_id, user["id"], kind, category, title.strip(), body.strip(),
-              int(time.time()), filename, media_type, attachment))
-        db.executemany("""
-            INSERT INTO entry_images (entry_id, position, filename, media_type, attachment) VALUES (?, ?, ?, ?, ?)
-        """, ((entry_id, position, *image) for position, image in enumerate(more_images, start=1)))
-        return {"id": entry_id}
-
-    @staticmethod
-    def moderate(db, entry_id, value):
-        action = value.get("action")
-        changes = {
-            "feature": "featured = 1",
-            "unfeature": "featured = 0",
-            "hide": "hidden = 1, featured = 0",
-            "restore": "hidden = 0",
-        }
-        if action == "delete":
-            result = db.execute("DELETE FROM entries WHERE id = ?", (entry_id,))
-            if not result.rowcount:
-                raise RequestError(404, "没有找到可操作的内容。")
-            db.execute("UPDATE entry_sequence SET last_id = MAX(last_id, ?) WHERE id = 1", (entry_id,))
-            return {"id": entry_id}
-        if not isinstance(action, str) or action not in changes:
-            raise RequestError(400, "请选择有效的管理操作。")
-        constraint = " AND kind = 'post' AND hidden = 0" if action == "feature" else ""
-        result = db.execute(f"UPDATE entries SET {changes[action]} WHERE id = ?{constraint}", (entry_id,))
-        if not result.rowcount:
-            raise RequestError(404, "没有找到可操作的内容。")
-        return {"id": entry_id}
-
-    def serve_attachment(self, db, entry_id, user, position=None):
-        if position is None:
-            row = db.execute("""
-                SELECT owner_id, filename, media_type, attachment, hidden FROM entries WHERE id = ?
-            """, (entry_id,)).fetchone()
-        else:
-            row = db.execute("""
-                SELECT owner_id, i.filename, i.media_type, i.attachment, hidden FROM entries
-                JOIN entry_images i ON i.entry_id = entries.id WHERE entries.id = ? AND i.position = ?
-            """, (entry_id, position)).fetchone()
-        if not row or not row["attachment"] or (
-            row["hidden"] and user["role"] != "admin" and user["id"] != row["owner_id"]
-        ):
-            raise RequestError(404, "没有找到这个附件。")
-        headers = {}
-        if not row["media_type"]:
-            filename = quote(row["filename"], safe="")
-            headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"}
-        return response(200, row["attachment"], row["media_type"] or "application/octet-stream", **headers)
 
     @staticmethod
     def require_admin(user):
         if user["role"] != "admin":
             raise RequestError(403, "管理端仅向管理员开放。")
 
-    @staticmethod
-    def publish_site_content(db, value):
-        kind, title, body, record_date = (value.get(field) for field in ("kind", "title", "body", "date"))
-        if kind not in ("activity", "honor"):
-            raise RequestError(400, "请选择活动回顾或荣誉成果。")
-        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 80:
-            raise RequestError(400, "标题需为 1–80 个字符。")
-        if not isinstance(body, str) or not 1 <= len(body.strip()) <= 4000:
-            raise RequestError(400, "正文需为 1–4,000 个字符。")
-        try:
-            title.encode("utf-8")
-            body.encode("utf-8")
-        except UnicodeEncodeError as error:
-            raise RequestError(400, "内容包含不支持的字符。") from error
-        if record_date not in (None, ""):
-            try:
-                if not isinstance(record_date, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", record_date):
-                    raise ValueError
-                date.fromisoformat(record_date)
-            except ValueError as error:
-                raise RequestError(400, "请选择有效日期。") from error
-        (filename, media_type, image), more_images = read_images(value)
-        result = db.execute("""
-            INSERT INTO site_content (kind, title, body, record_date, filename, media_type, attachment)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (kind, title.strip(), body.strip(), record_date or None, filename, media_type, image))
-        record_id = result.lastrowid
-        db.executemany("""
-            INSERT INTO site_content_images (content_id, position, filename, media_type, attachment)
-            VALUES (?, ?, ?, ?, ?)
-        """, ((record_id, position, *image) for position, image in enumerate(more_images, start=1)))
-        return {"id": record_id, "record": site_content.get_admin_record(db, record_id)}
-
-    @staticmethod
-    def remove_site_content(db, record_id, value):
-        db.execute("BEGIN IMMEDIATE")
-        row = db.execute("SELECT archive_data, filename FROM site_content WHERE id = ?", (record_id,)).fetchone()
-        if row is None:
-            raise RequestError(404, "没有找到可操作的官网内容。")
-        archive = json.loads(row["archive_data"]) if row["archive_data"] else {}
-        action = value.get("action")
-        if action == "delete":
-            if "gallery" in archive:
-                raise RequestError(400, "请展开图集并逐项删除原图。")
-            db.execute("DELETE FROM site_content WHERE id = ?", (record_id,))
-            return {"id": record_id}
-        if action == "delete-photo" and "gallery" in archive:
-            url = value.get("url")
-            photos = [photo for photo in archive["gallery"] if photo["url"] != url]
-            if len(photos) == len(archive["gallery"]):
-                raise RequestError(404, "没有找到这张原图。")
-            archive["gallery"] = photos
-            if archive.get("cover") == url:
-                archive["cover"] = photos[0]["url"] if photos else None
-        elif action == "delete-image" and "gallery" not in archive:
-            image_id = value.get("image_id")
-            if image_id == "archive" and archive.get("photo"):
-                del archive["photo"]
-            elif type(image_id) is int and image_id == 0 and row["filename"]:
-                db.execute("UPDATE site_content SET filename = NULL, media_type = NULL, attachment = NULL WHERE id = ?",
-                           (record_id,))
-            elif type(image_id) is int and 0 < image_id < 2**63:
-                result = db.execute("DELETE FROM site_content_images WHERE content_id = ? AND position = ?",
-                                    (record_id, image_id))
-                if not result.rowcount:
-                    raise RequestError(404, "没有找到这张配图。")
-            else:
-                raise RequestError(404, "没有找到这张配图。")
-        else:
-            raise RequestError(400, "请选择有效的管理操作。")
-        if row["archive_data"] is not None:
-            db.execute("UPDATE site_content SET archive_data = ? WHERE id = ?",
-                       (json.dumps(archive, ensure_ascii=False), record_id))
-        return {"id": record_id, "record": site_content.get_admin_record(db, record_id)}
-
-    @staticmethod
-    def change_competition(db, value):
-        record_id = value.get("id")
-        if record_id is not None and (type(record_id) is not int or not 0 < record_id < 2**63):
-            raise RequestError(400, "赛事编号无效。")
-        action = value.get("action")
-        if action == "delete" and record_id:
-            changed = db.execute("DELETE FROM competitions WHERE id = ?", (record_id,))
-        elif action == "save":
-            def text(name, limit):
-                raw = value.get(name)
-                if not isinstance(raw, str) or not 1 <= len(raw.strip()) <= limit:
-                    raise RequestError(400, f"请填写完整的赛事信息，字段最多 {limit} 个字符。")
-                try:
-                    raw.encode()
-                except UnicodeEncodeError as error:
-                    raise RequestError(400, "赛事内容包含不支持的字符。") from error
-                return raw.strip()
-
-            title, body = text("title", 80), text("body", 2000)
-            deadline = signup_url = None
-            if value.get("mode") == "signup":
-                deadline = text("deadline", 10)
-                try:
-                    parsed_date = date.fromisoformat(deadline)
-                    if parsed_date.isoformat() != deadline:
-                        raise ValueError
-                except ValueError as error:
-                    raise RequestError(400, "请选择有效的报名截止日期。") from error
-                year = parsed_date.year
-                signup_url = text("signup_url", 1024)
-                try:
-                    url = urlsplit(signup_url)
-                    if (url.scheme != "https" or not url.hostname or url.username is not None
-                            or url.port == 0 or "\\" in signup_url or any(ord(c) < 33 for c in signup_url)):
-                        raise ValueError
-                except ValueError as error:
-                    raise RequestError(400, "请填写完整的 HTTPS 报名链接。") from error
-            elif value.get("mode") == "history":
-                year = value.get("year")
-                if type(year) is not int or not 1000 <= year <= 9999:
-                    raise RequestError(400, "请填写四位赛事年份。")
-            else:
-                raise RequestError(400, "请选择赛事类型。")
-            fields = (title, body, year, deadline, signup_url)
-            if record_id:
-                changed = db.execute("""
-                    UPDATE competitions SET title=?, body=?, year=?, deadline=?, signup_url=? WHERE id=?
-                """, (*fields, record_id))
-            else:
-                changed = db.execute("""
-                    INSERT INTO competitions (title, body, year, deadline, signup_url) VALUES (?, ?, ?, ?, ?)
-                """, fields)
-        else:
-            raise RequestError(400, "请选择有效的赛事操作。")
-        if not changed.rowcount:
-            raise RequestError(404, "此赛事已删除，请刷新列表。")
-        return {"competitions": site_content.competitions(db)}
-
-    @staticmethod
-    def save_member_count(db, value):
-        count = value.get("count")
-        if type(count) is not int or not 0 <= count <= 9_007_199_254_740_991:
-            raise RequestError(400, "人数需为可保存的非负整数。")
-        db.execute("""
-            INSERT INTO site_settings (key, value) VALUES ('member_count', ?)
-            ON CONFLICT (key) DO UPDATE SET value = excluded.value
-        """, (count,))
-        return {"member_count": count}
-
     def get(self, path, query):
+        if path == "/health/live":
+            return json_response(200, {"status": "ok"})
+        if path == "/health/ready":
+            with database(self.config.db_path) as db:
+                db.execute("SELECT id FROM users LIMIT 1").fetchone()
+                db.execute("SELECT last_id FROM entry_sequence WHERE id = 1").fetchone()
+            return json_response(200, {"status": "ready"})
         if path in PUBLIC_FILES and path != "/login.html":
             return self.serve_file(path, PUBLIC_FILES[path], is_public=True)
+        download = attachments.DOWNLOAD.fullmatch(path)
+        if download:
+            stream = attachments.open_download(self.config.db_path, self.session_user, download)
+            headers = response(200, content_type=stream.media_type).headers
+            headers["Content-Length"] = str(stream.size)
+            if stream.disposition:
+                headers["Content-Disposition"] = stream.disposition
+            if self.method == "HEAD":
+                stream.close()
+                return SiteResponse(200, b"", headers)
+            return SiteResponse(200, b"", headers, stream)
         path_is_asset = bool(ASSET.fullmatch(path))
         with database(self.config.db_path) as db:
             db.execute("BEGIN")
@@ -926,6 +572,8 @@ class SiteRequest:
                 return json_response(200, {"user": user})
             elif path.startswith("/api/"):
                 return self.get_api(db, path, query, user)
+            elif path.endswith(".html") or "text/html" in self.headers.get("Accept", ""):
+                return self.serve_file("/404.html", "text/html; charset=utf-8", signed_in=bool(user))
             else:
                 raise RequestError(404, "没有找到这个页面或文件。")
 
@@ -935,11 +583,17 @@ class SiteRequest:
         if path.startswith("/api/admin/"):
             self.require_admin(user)
         if path == "/api/admin/accounts":
+            if "page" in query:
+                return json_response(200, admin_pages.accounts(db, user["id"], query))
             return json_response(200, account_admin.list_accounts(db, user["id"]))
+        if path == "/api/training":
+            return json_response(200, training.overview(db, user["id"], is_admin=user["role"] == "admin"))
+        if path == "/api/admin/training":
+            return json_response(200, {**training.roster(db), "configured": vjudge_import.configured()})
         if path in {"/api/entries", "/api/admin/entries"}:
-            return json_response(200, self.list_entries(db, path, query, user))
+            return json_response(200, entries.list_entries(db, path, query, user))
         if path == "/api/guide/status":
-            return json_response(200, {"online": xiaoyou.online()})
+            return json_response(200, xiaoyou.status(directory=self.config.db_path.parent))
         if path == "/api/guide/competitions":
             active = [
                 {key: row[key] for key in ("id", "title", "deadline")}
@@ -950,26 +604,20 @@ class SiteRequest:
             return json_response(200, {"competitions": site_content.competitions(db)})
         if path == "/api/admin/site-content":
             return json_response(200, site_content.admin_data(db))
-        file = re.fullmatch(r"/api/(attachments|site-images)/([0-9]{1,19})(?:/([1-9][0-9]{0,18}))?", path)
-        if file and int(file[2]) < 2**63 and int(file[3] or 0) < 2**63:
-            item_id, position = int(file[2]), int(file[3]) if file[3] else None
-            if file[1] == "attachments":
-                return self.serve_attachment(db, item_id, user, position)
-            if position is None:
-                row = db.execute("SELECT attachment, media_type FROM site_content WHERE id = ?", (item_id,)).fetchone()
-            else:
-                row = db.execute("""
-                    SELECT attachment, media_type FROM site_content_images WHERE content_id = ? AND position = ?
-                """, (item_id, position)).fetchone()
-            if not row or not row["attachment"]:
-                raise RequestError(404, "没有找到这张图片。")
-            return response(200, row["attachment"], row["media_type"])
         raise RequestError(404, "没有找到这个接口。")
 
     def post(self, path, body):
         if len(body) > self.body_limit:
             raise RequestError(413, "上传文件太大。")
-        value = self.read_json(body)
+        value = attachments.unpack(body) if self.binary else self.read_json(body)
+        if path == "/api/admin/training" and value.get("source") == "export":
+            with database(self.config.db_path) as db:
+                user = self.session_user(db)
+                if not user:
+                    raise RequestError(401, "请先登录。")
+                self.require_admin(user)
+            # Fetch outside the transaction. Check the admin session again before applying.
+            value["text"] = vjudge_import.read_export()
         if path == "/api/guide/chat":
             with database(self.config.db_path) as db:
                 user = self.session_user(db)
@@ -977,7 +625,13 @@ class SiteRequest:
                     raise RequestError(401, "请先登录。")
                 turn = xiaoyou.prepare(value, db)
             # Release the SQLite connection before waiting on an inference provider.
-            return json_response(200, xiaoyou.answer(turn, user["id"]))
+            if "text/event-stream" in self.headers.get("Accept", "").lower():
+                headers = response(200, content_type="text/event-stream; charset=utf-8").headers
+                del headers["Content-Length"]
+                headers["Cache-Control"] = "no-store, no-transform"
+                headers["X-Accel-Buffering"] = "no"
+                return SiteResponse(200, b"", headers, xiaoyou.event_stream(turn, user["id"], self.config.db_path.parent))
+            return json_response(200, xiaoyou.answer(turn, user["id"], self.config.db_path.parent))
         with database(self.config.db_path) as db:
             if path == "/api/session/heartbeat":
                 return json_response(200, self.heartbeat(db, value))
@@ -985,36 +639,65 @@ class SiteRequest:
                 status, payload, headers = self.account(db, path, value)
             else:
                 # Account changes and member publishing must not race a session revocation.
-                if path == "/api/entries" or path.startswith("/api/admin/accounts/"):
+                protected = path in {"/api/entries", "/api/admin/site-content", "/api/admin/competitions",
+                                     "/api/training/practice"}
+                if protected or path == "/api/admin/training" or path.startswith(("/api/admin/accounts/", "/api/training/")):
                     db.execute("BEGIN IMMEDIATE")
                 user = self.session_user(db)
                 if not user:
                     raise RequestError(401, "请先登录。")
                 headers = {}
-                if path == "/api/entries":
-                    status, payload = 201, self.publish(db, value, user)
-                elif path.startswith("/api/admin/"):
+                if path.startswith("/api/admin/"):
                     self.require_admin(user)
+                # Session, receipt and write share the same immediate transaction.
+                request_id = self.headers.get("Idempotency-Key") if protected else None
+                if request_id is not None:
+                    if not re.fullmatch(r"[a-zA-Z0-9_-]{16,80}", request_id):
+                        raise RequestError(400, "请求编号无效。")
+                    scope = (user["id"], path, request_id)
+                    digest = hashlib.sha256(body).digest()
+                    now = int(time.time())
+                    db.execute("DELETE FROM write_receipts WHERE expires <= ?", (now,))
+                    saved = db.execute("""SELECT digest, status, result FROM write_receipts
+                                          WHERE user_id=? AND path=? AND request_id=?""", scope).fetchone()
+                    if saved:
+                        if saved["digest"] != digest:
+                            raise RequestError(409, "同一请求编号不能用于不同内容。")
+                        return json_response(saved["status"], json.loads(saved["result"]), **{"Idempotency-Replayed": "true"})
+                if path == "/api/entries":
+                    status, payload = 201, entries.publish(db, value, user)
+                elif path == "/api/training/practice":
+                    status, payload = 200, practice.exercise(db, user["id"], value)
+                elif path == "/api/training/award":
+                    status, payload = 200, training.notification(db, user["id"], value)
+                elif path.startswith("/api/admin/"):
                     status, payload = self.post_admin(db, path, value, user)
                 else:
                     raise RequestError(404, "没有找到这个接口。")
+                if request_id is not None:
+                    db.execute("INSERT INTO write_receipts VALUES(?,?,?,?,?,?,?)",
+                               (*scope, digest, status, json.dumps(payload, ensure_ascii=False), now + 900))
         return json_response(status, payload, **headers)
 
     def post_admin(self, db, path, value, user):
+        if path == "/api/admin/training":
+            return 200, vjudge_import.import_records(db, value)
         account = re.fullmatch(r"/api/admin/accounts/([1-9][0-9]{0,18})", path)
         if account and int(account[1]) < 2**63:
             account_admin.change(db, int(account[1]), value)
+            if value.get("compact") is True:
+                return 200, {"ok": True}
             return 200, account_admin.list_accounts(db, user["id"])
         entry = re.fullmatch(r"/api/admin/entries/([0-9]{1,19})", path)
         if entry and int(entry[1]) < 2**63:
-            return 200, self.moderate(db, int(entry[1]), value)
+            return 200, entries.moderate(db, int(entry[1]), value)
         if path == "/api/admin/site-content":
-            return 201, self.publish_site_content(db, value)
+            return 201, site_editor.publish_site_content(db, value)
         if path == "/api/admin/competitions":
-            return 200, self.change_competition(db, value)
+            return 200, site_editor.change_competition(db, value)
         if path == "/api/admin/member-count":
-            return 200, self.save_member_count(db, value)
+            return 200, site_editor.save_member_count(db, value)
         item = re.fullmatch(r"/api/admin/site-content/([0-9]{1,19})", path)
         if item and int(item[1]) < 2**63:
-            return 200, self.remove_site_content(db, int(item[1]), value)
+            return 200, site_editor.remove_site_content(db, int(item[1]), value)
         raise RequestError(404, "没有找到这个接口。")

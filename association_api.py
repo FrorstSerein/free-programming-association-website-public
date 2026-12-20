@@ -4,13 +4,28 @@ import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from anyio import CancelScope
 from fastapi import FastAPI, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
-from starlette.responses import Response
+from starlette.responses import Response, StreamingResponse
 
 from association import RequestError, SiteConfig, SiteRequest, initialize
 from registration import live_verification
+
+
+class ManagedStream(StreamingResponse):
+    def __init__(self, result):
+        self.source = result.stream
+        super().__init__(self.source, status_code=result.status, headers=result.headers)
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # Release the encrypted read snapshot even on early disconnect.
+            with CancelScope(shield=True):
+                await run_in_threadpool(self.source.close)
 
 
 def configuration():
@@ -64,16 +79,20 @@ def create_app():
         try:
             incoming.prepare()
             if request.method == "POST":
-                incoming.declared_size()
+                declared = incoming.declared_size()
                 async for chunk in request.stream():
                     if len(body) + len(chunk) > incoming.body_limit:
                         raise RequestError(413, "上传文件太大。")
                     body.extend(chunk)
+                if declared is not None and len(body) != declared:
+                    raise RequestError(400, "上传内容不完整。")
             result = await run_in_threadpool(incoming.dispatch, body)
         except RequestError as error:
             result = incoming.error_response(error)
         except ClientDisconnect:
             return Response(status_code=400)
+        if result.stream is not None:
+            return ManagedStream(result)
         return Response(
             result.data if request.method != "HEAD" else b"",
             status_code=result.status,

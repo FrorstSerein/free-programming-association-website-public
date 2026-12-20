@@ -1,0 +1,101 @@
+.training-panel {
+  margin-top: 16px;
+  background: white;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  color: var(--navy);
+}
+.training-panel summary {
+  font-weight: 700;
+  font-size: 1.07rem;
+  padding: 16px 21px;
+  cursor: pointer;
+}
+.training-panel summary::marker { color: var(--blue); }
+.training-detail { padding: 2px 20px 20px; }
+.training-sources, .training-badges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.training-badges { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.training-detail article {
+  padding: 18px;
+  border-radius: 12px;
+  background: linear-gradient(125deg,#e9f4ff,#f8fcff);
+  border: 1px solid #dbeafa;
+  overflow-wrap: anywhere;
+}
+.training-detail h3, .training-import h3 { color: var(--navy); font-size: 1.03rem; }
+.training-detail a { color: var(--blue); font-size: .87rem; font-weight: 600; }
+.training-heading, .training-sources h3, .training-buttons, .training-buttons label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 15px;
+  flex-wrap: wrap;
+}
+.training-heading { margin-top: 20px; }
+.training-heading input { width: min(100%, 280px); }
+.training-heading h2 { font-size: 1.25rem; }
+.training-heading button { background: none; color: var(--blue); border: 0; font-size: .9rem; }
+.training-detail .form-status { margin: 3px 0 12px; }
+.training-detail dl { margin-block: 15px; display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; }
+.training-detail dt, .training-detail p, .training-caption { font-size: .875rem; color: #4f6a85; }
+.training-detail dd { font: 700 1.72rem/1.35 system-ui, sans-serif; color: #105fac; }
+.training-badges article { display: flex; align-items: center; gap: 14px; background: #f7f9fb; padding: 15px; }
+.training-badges span {
+  color: #537799;
+  background: #e2eaf1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 26px/1 system-ui;
+  width: 43px;
+  aspect-ratio: 1;
+  flex: none;
+}
+.training-badges .earned { border-color: #b3d4f6; background: linear-gradient(120deg,#ebf6ff,white); }
+.training-badges .earned span {
+  background: radial-gradient(circle at 32% 20%,#2e95ea,#114188);
+  color: #ffe286;
+  box-shadow: 0 0 0 3px #fff, 0 3px 10px #08377535;
+}
+.training-badges small { font: 600 .8rem/1.5 system-ui,sans-serif; color: #5a748e; }
+.training-badges .earned small { color: #086e58; }
+.training-buttons { justify-content: start; margin: 14px 0; }
+.training-import { margin-bottom: 20px; color: var(--navy); }
+.training-import :is(input,textarea) {
+  background: white;
+  color: var(--navy);
+  border: 1px solid #b3cce5;
+  border-radius: 7px;
+  font: inherit;
+  padding: 8px 11px;
+  max-width: 100%;
+  min-width: 0;
+}
+.training-import textarea { display: block; resize: vertical; width: 100%; margin: 5px 0; font: .9rem/1.6 monospace; }
+.training-import [data-bindings] { max-height: 300px; overflow: auto; margin: 8px 0; }
+.training-import [data-bindings] label {
+  display: grid; grid-template-columns: minmax(80px, 180px) minmax(130px, 320px);
+  align-items: center; gap: 10px; margin: 8px 0; overflow-wrap: anywhere;
+}
+.training-list { overflow: auto; max-height: 420px; margin-top: 10px; }
+.training-list table { width: 100%; border-collapse: collapse; font-size: .9rem; background: white; }
+.training-list :is(td,th) { padding: 10px 14px; white-space: nowrap; border-bottom: 1px solid var(--rule); text-align: left; }
+.training-list th { position: sticky; top: 0; background: var(--pale); }
+@media (max-width: 940px) {
+  .training-badges { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 680px) {
+  .training-sources, .training-badges { grid-template-columns: minmax(0,1fr); }
+  .training-detail { padding: 0 10px 12px; }
+  .training-detail article { padding: 13px; }
+  .training-detail dt { font-size: .8rem; }
+  .training-buttons label { max-width: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .training-panel[open] .training-detail { animation: training-open .32s var(--motion); }
+  @keyframes training-open { from { opacity: 0; transform: translateY(-6px); } }
+}

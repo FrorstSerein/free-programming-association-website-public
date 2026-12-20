@@ -1,2 +1,5 @@
 fastapi==0.166.0
 uvicorn==0.56.0
+cryptography==51.0.1
+sqlcipher3-wheels==0.5.7
+pywin32==312; sys_platform == "win32"

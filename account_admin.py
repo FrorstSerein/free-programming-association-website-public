@@ -38,7 +38,7 @@ def initialize(db):
     db.execute("BEGIN IMMEDIATE")
     if "last_seen" not in {column[1] for column in db.execute("PRAGMA table_info(sessions)")}:
         db.execute("ALTER TABLE sessions ADD COLUMN last_seen INTEGER NOT NULL DEFAULT 0")
-    marks = ",".join("?" for _ in LEGACY_ADMINS)
+    marks = ",".join("member_tag(?)" for _ in LEGACY_ADMINS)
     retired = db.execute(f"""
         UPDATE users SET role = 'member' WHERE role = 'admin' AND username IN ({marks}) RETURNING id
     """, LEGACY_ADMINS).fetchall()
@@ -88,7 +88,7 @@ def presence(db, user, now, *, current_only=False):
 def list_accounts(db, current_id):
     now = int(time.time())
     rows = db.execute(f"""
-        SELECT u.id, u.username, u.role, a.revision,
+        SELECT u.id, member_name(u.username_box) AS username, u.role, a.revision,
                CASE WHEN a.blocked THEN 'blocked' WHEN a.restricted_until > :now THEN 'restricted'
                     ELSE 'active' END AS status,
                CASE WHEN a.restricted_until > :now THEN a.restricted_until END AS restrictedUntil,
@@ -100,7 +100,7 @@ def list_accounts(db, current_id):
             FROM entries GROUP BY owner_id
         ) e ON e.owner_id = u.id
         LEFT JOIN ({session_counts_sql()}) s ON s.user_id = u.id
-        ORDER BY u.role = 'admin' DESC, CASE WHEN u.role = 'admin' THEN u.username END, u.id DESC
+        ORDER BY u.role = 'admin' DESC, CASE WHEN u.role = 'admin' THEN member_name(u.username_box) END, u.id DESC
     """, {"now": now, "cutoff": now - ONLINE_SECONDS})
     return {"accounts": [dict(row) for row in rows], "currentId": current_id, "now": now}
 
@@ -125,7 +125,7 @@ def delete_member(db, row, value):
 def change(db, target_id, value):
     """Called under the same write transaction that authenticated the administrator."""
     row = db.execute("""
-        SELECT u.id, u.username, u.role, a.revision, a.blocked, a.restricted_until
+        SELECT u.id, member_name(u.username_box) AS username, u.role, a.revision, a.blocked, a.restricted_until
         FROM users u JOIN account_access a ON a.user_id = u.id WHERE u.id = ?
     """, (target_id,)).fetchone()
     if not row:

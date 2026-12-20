@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { api } from "../api-client.js";
 import { matchesSearch, searchTerms } from "./admin-search.js";
 import AdminSearch from "./AdminSearch.vue";
+import AdminDrawer from "./AdminDrawer.vue";
 import AttachmentPicker from "./AttachmentPicker.vue";
 
 const endpoint = "/api/admin/site-content";
@@ -20,6 +21,23 @@ const failed = ref(false);
 const list = ref(null);
 const search = ref(null);
 const query = ref("");
+const category = ref("");
+const editor = ref(null);
+const countEditor = ref(null);
+const contentForm = ref(null);
+const draftKind = ref("");
+
+function showEditor(panel) {
+  report("");
+  if (panel === editor.value && !draftKind.value) {
+    contentForm.value.elements.kind.value = category.value || "activity";
+  }
+  panel.open();
+}
+
+function rememberKind() {
+  draftKind.value = contentForm.value.elements.kind.value;
+}
 const terms = computed(() => searchTerms(query.value));
 const noMatches = "没有符合搜索条件的官网内容。";
 
@@ -51,7 +69,8 @@ const sections = computed(() => {
     ]));
     if (matchingPhotos.length) section.rows.push({ record, photos: matchingPhotos, photoMatch: true });
   }
-  return keywords.length ? result.filter(({ rows }) => rows.length) : result;
+  return result.filter(section => (!category.value || category.value === section.kind)
+    && (!keywords.length || section.rows.length));
 });
 
 const announcement = computed(() => {
@@ -60,8 +79,8 @@ const announcement = computed(() => {
   return count ? `${count} 项官网内容符合搜索。` : noMatches;
 });
 
-watch(terms, (keywords) => {
-  if (!keywords.length || !list.value) return;
+watch([terms, category], ([keywords, selected]) => {
+  if ((!keywords.length && !selected) || !list.value) return;
   for (const details of list.value.querySelectorAll(".site-content-section, [data-photo-match]")) {
     details.open = true;
   }
@@ -113,8 +132,12 @@ async function publish(event) {
     const attachments = await picker.value.prepare();
     const { record } = await api(endpoint, { kind, title, body, date, attachments });
     records.value.unshift(record);
+    category.value = kind;
+    query.value = "";
     form.reset();
+    draftKind.value = "";
     picker.value.clear();
+    editor.value.close();
     report("已发布到" + categories[kind] + "。");
   });
 }
@@ -163,6 +186,7 @@ async function saveCount() {
   await mutate(async () => {
     const data = await api("/api/admin/member-count", { count: countInput.value.valueAsNumber });
     memberCount.value = data.member_count;
+    countEditor.value.close();
     report("现有会员人数已更新。");
   });
 }
@@ -175,10 +199,22 @@ onMounted(load);
     <p class="form-status" :class="{ 'is-error': failed }" role="status" v-show="status">{{ status }}</p>
     <p v-if="loading" class="list-message">正在读取官网内容…</p>
     <button v-else-if="!ready" type="button" class="button button-outline" @click="load">重试</button>
-    <div v-else class="site-management-grid">
-      <div class="site-management-editors">
-        <form class="editor-form" id="site-content-form" method="post" @submit.prevent="publish">
-          <h3>发布官网内容</h3>
+    <div v-else class="admin-surface">
+      <div class="admin-tools">
+        <AdminSearch id="site-content-search" ref="search" v-model="query" label="搜索官网内容"
+          controls="site-content-list" placeholder="搜索标题、日期或照片" :announcement="announcement" />
+        <button class="button button-outline" type="button" :disabled="busy" aria-haspopup="dialog" @click="showEditor(countEditor)">
+          协会人数{{ memberCount === null ? "" : " · " + memberCount }}
+        </button>
+        <button class="button button-primary" type="button" :disabled="busy" aria-haspopup="dialog" @click="showEditor(editor)">发布内容</button>
+      </div>
+      <div class="site-kind-filter" role="group" aria-label="按官网栏目筛选">
+        <button v-for="(title, key) in { '': '全部', ...categories }" :key="key" type="button"
+          :aria-pressed="category === key" aria-controls="site-content-list" @click="category = key">{{ title }}</button>
+      </div>
+      <AdminDrawer ref="editor" title="发布官网内容" :busy="busy">
+        <form ref="contentForm" class="editor-form" id="site-content-form" method="post"
+          @input="rememberKind" @change="rememberKind" @submit.prevent="publish">
           <label for="site-content-kind">栏目</label>
           <select id="site-content-kind" name="kind">
             <option value="activity">活动回顾</option>
@@ -191,20 +227,21 @@ onMounted(load);
           <label for="site-content-body">正文</label>
           <textarea id="site-content-body" name="body" rows="5" maxlength="4000" required></textarea>
           <AttachmentPicker ref="picker" input-id="site-content-image" :busy="busy" />
-          <button class="button button-primary" type="submit" :disabled="busy">发布内容</button>
+          <p v-if="failed" class="form-status is-error" role="alert">{{ status }}</p>
+          <button class="button button-primary" type="submit" :disabled="busy">{{ busy ? "发布中…" : "发布内容" }}</button>
         </form>
+      </AdminDrawer>
+      <AdminDrawer ref="countEditor" title="协会人数" :busy="busy">
         <form class="editor-form" id="member-count-form" method="post" @submit.prevent="saveCount">
-          <h3>协会人数</h3>
+          <p class="field-note">此数字展示在官网，与注册账号数量分开维护。</p>
           <label for="member-count">现有会员人数</label>
           <input id="member-count" ref="countInput" type="number" min="0" max="9007199254740991" step="1"
             :value="memberCount ?? ''" placeholder="100 余名（文化墙资料）" required>
+          <p v-if="failed" class="form-status is-error" role="alert">{{ status }}</p>
           <button class="button button-primary" type="submit" :disabled="busy">保存人数</button>
         </form>
-      </div>
+      </AdminDrawer>
       <div>
-        <h3>已发布的活动与荣誉</h3>
-        <AdminSearch id="site-content-search" ref="search" v-model="query" label="搜索官网内容"
-          controls="site-content-list" placeholder="标题、栏目、日期或照片名称" :announcement="announcement" />
         <div id="site-content-list" ref="list" class="site-content-sections">
           <p v-if="!records.length" class="list-message">目前没有官网内容。</p>
           <p v-else-if="!sections.length" class="list-message">{{ noMatches }}</p>
