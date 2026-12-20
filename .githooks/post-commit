@@ -16,5 +16,6 @@ while git show-ref --verify --quiet "refs/tags/$number"; do
     number=$(printf '%s-%02d' "$hour" "$sequence")
 done
 
-git tag -a "$number" -m "$number" "$commit"
+message=$(git show -s --no-show-signature --encoding=UTF-8 --format=%B "$commit")
+git tag -a "$number" -m "$number · $message" "$commit"
 printf 'Git tag %s\n' "$number"

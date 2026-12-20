@@ -30,12 +30,12 @@ class PrivacyChecks(unittest.TestCase):
         shutil.copyfile(ROOT / "tools/privacy.py", self.work / "tools/privacy.py")
         self.stage("sample.txt", "example")
 
-    def git(self, *args, rejected=False):
+    def git(self, *args, rejected=False, notice=b"Privacy check stopped Git"):
         result = subprocess.run(["git", *args], cwd=self.work, env=self.env,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if rejected:
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn(b"Privacy check stopped Git", result.stderr)
+            self.assertIn(notice, result.stderr)
         else:
             self.assertEqual(result.returncode, 0, result.stderr.decode("utf8", "replace"))
         return result.stdout + result.stderr
@@ -62,6 +62,31 @@ class PrivacyChecks(unittest.TestCase):
         self.git("commit", "-qm", "example contact " + "139" + "01234567", rejected=True)
         self.git("config", "user.email", "person@" + "private.invalid")
         self.git("commit", "-qm", "test", rejected=True)
+
+    def test_major_version_needs_chinese_notes(self):
+        for prefix in ("【重大优化】", "【重大重构】", "【重大更新】"):
+            with self.subTest(prefix=prefix):
+                self.git("commit", "-qm", prefix + "Search", rejected=True, notice="标题".encode())
+                self.git("commit", "-qm", prefix + "改进搜索\n\n改动 分页\n影响 搜索页\n# 验证 通过",
+                         rejected=True, notice="验证".encode())
+        for missing in ("改动", "影响", "验证"):
+            body = "\n".join(s + (" TBD" if s == missing else " 中文说明") for s in ("改动", "影响", "验证"))
+            with self.subTest(missing=missing), self.assertRaisesRegex(SystemExit, missing):
+                privacy.check_message("【重大更新】改进搜索\n\n" + body)
+
+    def test_tag_keeps_chinese_message_and_hourly_numbering(self):
+        self.env["GIT_COMMITTER_DATE"] = "2026-12-20T08:10:00+00:00"
+        note = "【重大重构】拆分搜索模块\n\n改动 提取分页逻辑\n影响 搜索页\n验证 分页测试通过"
+        self.git("commit", "-qm", note)
+        tag = "2026122016"
+        obj = self.git("rev-parse", "refs/tags/" + tag)
+        self.git("hook", "run", "post-commit")
+        self.assertEqual(self.git("rev-parse", "refs/tags/" + tag), obj)
+        contents = self.git("tag", "--list", "--format=%(contents)", tag).decode().strip()
+        self.assertEqual(contents, tag + " · " + note)
+        self.git("commit", "--allow-empty", "-qm", "补充文档")
+        self.assertEqual(self.git("tag", "--points-at", "HEAD").decode().strip(), tag + "-02")
+        self.assertEqual(self.git("rev-parse", "refs/tags/" + tag), obj)
 
     def test_refuse_unreviewed_image_and_private_history(self):
         self.stage("assets/picture.png", "unreviewed")

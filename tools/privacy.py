@@ -66,6 +66,18 @@ def check_text(text, path=""):
         raise ValueError(f"{path or 'Git metadata'} — {details}")
 
 
+def check_message(message):
+    check_text(message)
+    lines = [s.strip() for s in message.splitlines() if s.strip() and not s.lstrip().startswith("#")]
+    if not lines or not lines[0].startswith(("【重大优化】", "【重大重构】", "【重大更新】")):
+        return
+    if not re.search(r"[一-鿿]", lines[0].split("】", 1)[1]):
+        raise SystemExit("重大版本的标题须用中文说明模块和改动。")
+    for field in ("改动", "影响", "验证"):
+        if not any(re.match(rf"^(?:[-*]\s*)?{field}[\s:：]+.*[一-鿿]", line) for line in lines[1:]):
+            raise SystemExit(f"重大版本的正文缺少中文说明「{field}」，请参照 README 的提交示例。")
+
+
 def fingerprint(contents):
     """Bind names and file bytes to a single independently exported snapshot."""
     result = hashlib.sha256()
@@ -169,7 +181,7 @@ def main():
             if not public:
                 check_private_media(contents)
         case ["message", path]:
-            check_text(Path(path).read_text(encoding="utf8"))
+            check_message(Path(path).read_text(encoding="utf8"))
         case ["push", url]:
             check_push(url)
         case _:

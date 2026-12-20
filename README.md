@@ -4,6 +4,11 @@
 
 欢迎查看、下载、Fork，并通过 Issues 反馈问题。请勿在反馈中附上真实姓名、学号、验证码、密码、密钥或含个人信息的截图。本仓库不接收合并请求。
 
+## 中文版本说明
+
+- [2026122014 · 首页练习、管理端检索与加密存储](https://github.com/FrorstSerein/free-programming-association-website-public/releases/tag/2026122014)　增加 12 种互动练习，管理端支持跨页搜索。首次使用新版建议新建演示数据。
+- [2026121411 · 首个公开演示版](https://github.com/FrorstSerein/free-programming-association-website-public/releases/tag/2026121411)　体验官网栏目、会员中心和管理端，使用示例资料与合成配图。
+
 ## 本机体验
 
 前端已经构建好。使用 Python 3.11 或更新版本，在独立虚拟环境内安装依赖。Windows 预览会使用当前账号保护本机数据库密钥。其他平台请在首次运行前通过本机密钥管理工具提供独立随机的 32 字节数据库密钥，以 64 位十六进制字符串注入 `ASSOCIATION_DB_KEY`。后续启动保持相同的密钥。也可以使用下文的 Docker Compose 本地环境。
