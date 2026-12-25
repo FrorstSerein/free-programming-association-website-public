@@ -55,20 +55,38 @@ class SecurityTests(unittest.TestCase):
 
     def test_registration_admission_and_audit(self):
         admin = self.login(self.admin)
+        details = {"username": "applicant", "contact": "example@example.test"}
+        self.request("/api/register", {**details, "action": "send-code"})
+        code = self.inbox[details["contact"]]
+        password = secrets.token_hex(4)
+        for pw, expected in ((password[:7], 400), (password, 201)):
+            result = self.request("/api/register", {**details, "password": pw, "confirmPassword": pw,
+                                                   "code": code, "role": "admin", "pending": True}, status=expected)
+        applicant = json.loads(result.data)["user"]
+        self.assertEqual(applicant["role"], "member")
+        self.assertFalse(applicant.get("pending"))
+        cookie = result.headers["Set-Cookie"].split(";", 1)[0]
+        self.request("/member.html", cookie=cookie)
+        self.assertIn(b"member-roster-grid", self.request("/index.html", cookie=cookie).data)
+        self.request("/api/entries", cookie=cookie)
+        self.request("/api/admin/security-events", cookie=cookie, status=403)
+        listing = self.request("/api/admin/accounts?page=1&role=pending", cookie=admin)
+        self.assertEqual(json.loads(listing.data)["accounts"], [])
+        logs = self.request("/api/admin/security-events", cookie=admin).data.decode()
+        self.assertIn("注册成功", logs)
+        for private in (details["contact"], details["username"], password, cookie):
+            self.assertNotIn(private, logs)
+
+    def test_legacy_pending_accounts(self):
+        admin = self.login(self.admin)
         member = self.login(self.member)
         with database(self.path) as db:
             uid = entries.publish(db, {"kind": "resource", "category": "算法训练", "title": "示例",
                                       "attachment": {"name": "notes.md", "data": memoryview(b"demo")}},
                                   self.member)["id"]
-        details = {"username": "applicant", "contact": "example@example.test"}
-        self.request("/api/register", {**details, "action": "send-code"})
-        code = self.inbox[details["contact"]]
-        for pw, expected in ((secrets.token_hex(5), 400), (self.password, 201)):
-            result = self.request("/api/register", {**details, "password": pw, "confirmPassword": pw,
-                                                   "code": code, "role": "admin", "pending": False}, status=expected)
-        applicant = json.loads(result.data)["user"]
-        self.assertTrue(applicant["pending"])
-        pending = result.headers["Set-Cookie"].split(";", 1)[0]
+            applicant = insert_user(db, "old_applicant", self.password, "member")
+            db.execute("INSERT INTO pending_members VALUES (?)", (applicant["id"],))
+        pending = self.login(applicant)
         self.assertIn(b"member-roster-grid", self.request("/index.html", cookie=member).data)
         page = self.request("/index.html", cookie=pending).data
         self.assertNotIn(b"member-roster-grid", page)
@@ -92,7 +110,7 @@ class SecurityTests(unittest.TestCase):
         self.request("/api/entries", cookie=pending)
         logs = self.request("/api/admin/security-events", cookie=admin).data.decode()
         self.assertIn("通过入会审核", logs)
-        for private in (details["contact"], details["username"], self.password, pending):
+        for private in (applicant["username"], self.password, pending):
             self.assertNotIn(private, logs)
 
     def test_sign_in_cooldown_does_not_revoke_active_session(self):

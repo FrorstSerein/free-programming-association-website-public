@@ -505,15 +505,11 @@ class SiteRequest:
         password = value.get("password")
         validate_account(username, password)
         if path == "/api/register":
-            if len(password) < 15:
-                raise RequestError(400, "新账号密码至少需要 15 个字符。")
             if value.get("confirmPassword") != password:
                 raise RequestError(400, "两次输入的密码不一致。")
             self.config.verification.consume(db, username, value)
             user = insert_user(db, username, password, "member")
-            db.execute("INSERT INTO pending_members VALUES (?)", (user["id"],))
-            user["pending"] = True
-            security.log(db, "注册待审核", user["id"])
+            security.log(db, "注册成功", user["id"])
             status = 201
         else:
             security.allow_login(db, username)

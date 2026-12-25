@@ -1,19 +1,55 @@
 """Verify email-only registration without sending real email."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import replace
 import json
 import os
 from pathlib import Path
 import secrets
+import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import registration
 from association import SiteConfig, SiteRequest, database, initialize
 from preview import preview_verification
+
+
+class FreeMailTests(unittest.TestCase):
+    def test_local_transport_checks_directmail_identity(self):
+        transport = registration.LocalSMTPTransport.__new__(registration.LocalSMTPTransport)
+        transport.context = Mock()
+        transport.path = "/run/example-mail.sock"
+        with patch("socket.AF_UNIX", 1, create=True), patch("socket.socket") as create:
+            channel = create.return_value.__enter__.return_value
+            result = transport._get_socket(registration.DEFAULT_HOST, 465, 8)
+            channel.connect.assert_called_once_with(transport.path)
+            channel.settimeout.assert_called_once_with(8)
+            transport.context.wrap_socket.assert_called_once_with(
+                channel, server_hostname=registration.DEFAULT_HOST)
+            self.assertIs(result, transport.context.wrap_socket.return_value)
+
+    def test_free_mail_stops_before_smtp(self):
+        with TemporaryDirectory() as folder:
+            ledger = Path(folder).resolve() / "mail.sqlite3"
+            with closing(sqlite3.connect(ledger)) as db:
+                db.execute("CREATE TABLE dispatches (reserved_at INTEGER NOT NULL)")
+                db.executemany("INSERT INTO dispatches VALUES (?)", [(0,)] * 1799 + [(2_000_000,)] * 199)
+                db.commit()
+            with patch("registration.time.time", return_value=2_000_000):
+                registration.reserve_free_mail(ledger)
+                with self.assertRaisesRegex(registration.VerificationError, "今日"):
+                    registration.reserve_free_mail(ledger)
+            registration.reserve_free_mail(ledger)
+            with self.assertRaisesRegex(registration.VerificationError, "暂停"):
+                registration.reserve_free_mail(ledger)
+            ledger.unlink()
+            with self.assertRaisesRegex(registration.VerificationError, "核对"):
+                registration.reserve_free_mail(ledger)
+            self.assertFalse(ledger.exists())
 
 
 class RegistrationTests(unittest.TestCase):

@@ -78,7 +78,7 @@ class Client:
         return body["entries"]
 
 
-def register(client, directory, credentials, *, approve=True, **headers):
+def register(client, directory, credentials, **headers):
     details = {"username": credentials["username"], "contact": credentials["username"] + "@example.test"}
     _, sent = client.request("/api/register", 200, {**details, "action": "send-code"}, **headers)
     if "demoCode" in sent:
@@ -89,15 +89,8 @@ def register(client, directory, credentials, *, approve=True, **headers):
     response = client.request("/api/register", 201, {
         **credentials, **details, "confirmPassword": credentials["password"], "code": code,
     }, **headers)
-    assert response[1]["user"]["pending"] is True
-    if approve:
-        # The shared member fixtures exercise the full site after admission.
-        from account_admin import change
-        uid = response[1]["user"]["id"]
-        with database(directory / "association.sqlite3") as db:
-            db.execute("BEGIN IMMEDIATE")
-            revision = db.execute("SELECT revision FROM account_access WHERE user_id=?", (uid,)).fetchone()[0]
-            change(db, uid, {"revision": revision, "action": "approve"})
+    assert response[1]["user"]["role"] == "member"
+    assert not response[1]["user"].get("pending")
     return response
 
 

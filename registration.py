@@ -1,13 +1,19 @@
 """Single-use email registration codes delivered through Alibaba Cloud DirectMail."""
+from contextlib import closing
 from dataclasses import dataclass, field
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 from functools import partial
 import hashlib
 import hmac
+import logging
 import os
+from pathlib import Path
 import re
 import secrets
 import smtplib
+import socket
+import sqlite3
 import ssl
 import time
 from typing import Callable
@@ -34,6 +40,26 @@ class VerificationError(Exception):
         self.status = status
 
 
+def reserve_free_mail(ledger):
+    """Reserve before SMTP. Never recreate a lost ledger or refund an uncertain delivery."""
+    try:
+        with closing(sqlite3.connect(ledger.as_uri() + "?mode=rw", uri=True)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            now = int(time.time())
+            # Allow for delivery delays around midnight. Store timestamps only.
+            total, recent = db.execute(
+                "SELECT count(*), count(CASE WHEN reserved_at >= ? THEN 1 END) FROM dispatches",
+                (now - 86400 - 300,),
+            ).fetchone()
+            if total >= 2000:
+                raise VerificationError(429, "免费邮件额度已用完，验证码发送已暂停。")
+            if recent >= 200:
+                raise VerificationError(429, "今日免费邮件额度已用完，请稍后再试。")
+            db.execute("INSERT INTO dispatches (reserved_at) VALUES (?)", (now,))
+    except sqlite3.Error:
+        raise VerificationError(503, "暂时无法核对发信额度，验证码发送已暂停。") from None
+
+
 def initialize(db):
     db.execute("""
         CREATE TABLE IF NOT EXISTS registration_codes (
@@ -53,6 +79,7 @@ class Verification:
     secret: bytes = field(repr=False)
     send: Callable[[str, str], str | None] = field(repr=False)
     simulated: bool = False
+    free_ledger: Path | None = None
 
     def recipient(self, value):
         # Older clients can still submit an explicit email channel.
@@ -83,6 +110,8 @@ class Verification:
         recent = db.execute("SELECT count(*) FROM registration_codes WHERE sent_at > ?", (now - 60,)).fetchone()[0]
         if count >= 5 or recent >= 30:
             raise VerificationError(429, "已达到发送上限，请稍后再试。")
+        if self.free_ledger is not None:
+            reserve_free_mail(self.free_ledger)
         # Reserve the recipient before network I/O. Failed deliveries never activate a code.
         db.execute("""
             INSERT OR REPLACE INTO registration_codes
@@ -93,8 +122,13 @@ class Verification:
         code = f"{secrets.randbelow(1_000_000):06d}"
         try:
             receipt = self.send(destination, code)
-        except Exception:
-            # Provider exceptions may contain the destination, code or credentials.
+        except Exception as exc:
+            # Never log provider response text, recipient, credentials or verification code.
+            status = getattr(exc, "smtp_code", None)
+            logging.getLogger(__name__).warning(
+                "Registration mail failed: %s, SMTP status %s", type(exc).__name__,
+                status if isinstance(status, int) else "unavailable",
+            )
             raise VerificationError(503, "验证邮件发送失败，请稍后重试。") from None
         changed = db.execute("""
             UPDATE registration_codes SET attempts = ?, digest = ?
@@ -122,15 +156,35 @@ class Verification:
         db.execute("UPDATE registration_codes SET attempts = 0, digest = NULL WHERE recipient = ?", (key,))
 
 
-def send_email(destination, code, *, host, sender, password):
+class LocalSMTPTransport(smtplib.SMTP_SSL):
+    """Use a private Unix socket for transport. TLS still terminates at DirectMail."""
+
+    def __init__(self, host, *, path, **kwargs):
+        self.path = path
+        super().__init__(host, 465, **kwargs)
+
+    def _get_socket(self, host, port, timeout):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.settimeout(timeout)
+            connection.connect(self.path)
+            # wrap_socket takes ownership of the connected descriptor.
+            return self.context.wrap_socket(connection, server_hostname=host)
+
+
+def send_email(destination, code, *, host, sender, password, socket_path=None):
     message = EmailMessage()
     message["From"] = sender
     message["To"] = destination
     message["Subject"] = "自由编程协会 · 注册验证码"
+    message["Date"] = formatdate(usegmt=True)
+    message["Message-ID"] = make_msgid(domain=sender.split("@")[1])
     message.set_content(
         f"你的注册验证码是 {code}，{LIFETIME // 60} 分钟内有效。\n请勿转发验证码。如非本人操作，请忽略这封邮件。"
     )
-    with smtplib.SMTP_SSL(host, 465, timeout=8, context=ssl.create_default_context()) as smtp:
+    context = ssl.create_default_context()
+    transport = (LocalSMTPTransport(host, path=socket_path, timeout=8, context=context)
+                 if socket_path else smtplib.SMTP_SSL(host, 465, timeout=8, context=context))
+    with transport as smtp:
         smtp.login(sender, password)
         smtp.send_message(message)
 
@@ -145,8 +199,22 @@ def live_verification():
         raise ValueError("DirectMail requires a regional SMTP endpoint and TLS port 465")
     sender = os.environ.get("ASSOCIATION_SMTP_USER", "").strip()
     password = os.environ.get("ASSOCIATION_SMTP_PASSWORD", "")
+    ledger = None
+    if "ASSOCIATION_SMTP_FREE_LEDGER" in os.environ:
+        ledger = Path(os.environ["ASSOCIATION_SMTP_FREE_LEDGER"])
+        try:
+            if not ledger.is_absolute() or not ledger.is_file():
+                raise ValueError("Free mail requires an existing absolute ledger path")
+            # A separate systemd credential keeps older releases closed on rollback.
+            password = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "free-smtp").read_text("ascii").strip()
+        except (KeyError, OSError, UnicodeError):
+            raise ValueError("Free mail requires the free-smtp service credential") from None
     if not valid_mailbox(sender) or not password:
         raise ValueError("Set the DirectMail sender address and SMTP password")
     if os.environ.get("ASSOCIATION_SMTP_FROM", sender).strip().lower() != sender.lower():
         raise ValueError("The DirectMail sender address must match the SMTP username")
-    return Verification(secret, partial(send_email, host=host, sender=sender, password=password))
+    socket_path = os.environ.get("ASSOCIATION_SMTP_SOCKET")
+    if socket_path is not None and (not hasattr(socket, "AF_UNIX") or not Path(socket_path).is_absolute()):
+        raise ValueError("DirectMail requires an absolute Unix socket path")
+    send = partial(send_email, host=host, sender=sender, password=password, socket_path=socket_path)
+    return Verification(secret, send, free_ledger=ledger)

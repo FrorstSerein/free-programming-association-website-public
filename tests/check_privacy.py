@@ -125,6 +125,25 @@ class PrivacyChecks(unittest.TestCase):
         self.assertTrue(self.git("ls-remote", "origin", "refs/heads/feature").startswith(
             self.git("rev-parse", "HEAD").splitlines()[0]))
 
+    def test_bound_private_main(self):
+        self.git("commit", "-qm", "旧主线")
+        remote = (self.folder / "primary.git").as_posix()
+        self.git("clone", "--bare", "-q", ".", remote)
+        self.git("remote", "add", "origin", remote)
+        self.git("commit", "--allow-empty", "-qm", "新主线")
+        self.git("config", "association.audience", "private")
+        self.git("push", "origin", "main", rejected=True)
+        self.git("config", "association.pushUrl", remote)
+        self.git("branch", "feature")
+        self.git("push", "origin", "feature:main", rejected=True)
+        self.git("push", "origin", "main")
+        self.git("branch", "older", "main~1")
+        self.git("switch", "-q", "feature")
+        self.git("branch", "-f", "main", "older")
+        self.git("push", "origin", "+main:main", rejected=True)
+        self.assertTrue(self.git("ls-remote", "origin", "refs/heads/main").startswith(
+            self.git("rev-parse", "feature").splitlines()[0]))
+
     def test_sensitive_patterns(self):
         for value in ("sk-" + "x" * 29, "Bearer " + "z" * 35, "-----BEGIN " + "PRIVATE KEY-----",
                       "student@" + "school.invalid", "1" + "3" * 10, "学号" + "：" + "2" * 10,

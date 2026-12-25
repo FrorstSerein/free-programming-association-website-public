@@ -146,7 +146,7 @@ def setting(key):
     return value.stdout.decode().strip()
 
 
-def protect_ref(public, ref, oid, old):
+def protect_ref(public, ref, oid, old, *, local_ref=None, bound_private=False):
     if not ref.startswith(("refs/heads/", "refs/tags/")):
         raise ValueError("仅允许推送分支和附注标签")
     if not oid.strip("0"):
@@ -155,22 +155,28 @@ def protect_ref(public, ref, oid, old):
         if old.strip("0") or git("cat-file", "-t", oid).strip() != b"tag":
             raise ValueError("只允许新增附注标签，禁止覆盖历史编号")
         return
-    if (ref == "refs/heads/main") != public:
-        raise ValueError("请核对目标分支，私有项目保留 main，公开演示只更新 main")
+    if public and ref != "refs/heads/main":
+        raise ValueError("公开演示只更新 main")
+    if not public and ref == "refs/heads/main":
+        if not bound_private or local_ref != ref or not old.strip("0"):
+            raise ValueError("私有主线只允许从本地 main 更新已绑定仓库的现有 main")
     if old.strip("0") and subprocess.run(["git", "merge-base", "--is-ancestor", old, oid],
                                          stderr=subprocess.DEVNULL).returncode:
         raise ValueError("禁止非快进推送，请先同步远端历史")
 
 
 def check_push(url):
-    destination = setting("association.pushUrl") or setting("remote.origin.url")
+    pinned = setting("association.pushUrl")
+    destination = pinned or setting("remote.origin.url")
     if not destination or url != destination:
         raise ValueError("Push target differs from the approved repository")
-    public = setting("association.audience") == "public" or url.removesuffix(".git").endswith("-public")
+    audience = setting("association.audience")
+    public = audience == "public" or url.removesuffix(".git").endswith("-public")
+    bound_private = audience == "private" and pinned == url
     seen = set()
     for line in sys.stdin:
         local_ref, oid, remote_ref, old = line.split()
-        protect_ref(public, remote_ref, oid, old)
+        protect_ref(public, remote_ref, oid, old, local_ref=local_ref, bound_private=bound_private)
         check_text(remote_ref)
         if git("cat-file", "-t", oid).strip() == b"tag":
             check_text(git("cat-file", "tag", oid).decode("utf8"))
