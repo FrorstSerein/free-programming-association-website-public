@@ -47,7 +47,8 @@ class Storage(unittest.TestCase):
                                  "attachment": {"name": "sample.txt", "data": memoryview(data)}}, user)
             question = practice.exercise(db, user["id"], {"topic": "intro", "action": "open"})
             db.execute("INSERT INTO sessions VALUES ('fixture', ?, 2000000000, 0)", (user["id"],))
-            db.execute("INSERT INTO registration_codes VALUES (x'01',1,1,1,1,x'02')")
+            db.execute("INSERT INTO registration_codes (recipient,sent_at,window_start,sent_count,attempts,digest) "
+                       "VALUES (x'01',1,1,1,1,x'02')")
             db.execute("INSERT INTO write_receipts VALUES (?, '/test','fixture',x'03',200,'{}',1)", (user["id"],))
             db.commit()
             self.assertTrue(Path(str(self.path) + "-wal").is_file())

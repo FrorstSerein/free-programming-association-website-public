@@ -33,7 +33,7 @@ class SecurityTests(unittest.TestCase):
         self.path = self.home / "association.sqlite3"
         self.inbox = {}
         self.cfg = SiteConfig(self.path, "https://club.test", True,
-                              Verification(secrets.token_bytes(32), self.inbox.__setitem__))
+                              Verification(secrets.token_bytes(32), lambda address, code, batch: self.inbox.update({address: code})))
         initialize(self.path)
         self.password = secrets.token_urlsafe(24)
         with database(self.path) as db:

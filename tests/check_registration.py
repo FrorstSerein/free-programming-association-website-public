@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import smtplib
 import sqlite3
 import sys
 from tempfile import TemporaryDirectory
@@ -59,7 +60,9 @@ class RegistrationTests(unittest.TestCase):
         db = Path(folder.name) / "accounts.sqlite3"
         initialize(db)
         self.inbox = {}
-        verification = registration.Verification(secrets.token_bytes(32), self.inbox.__setitem__)
+        def deliver(address, code, batch):
+            self.inbox[address] = (code, batch)
+        verification = registration.Verification(secrets.token_bytes(32), deliver)
         self.site = SiteConfig(db, "https://club.test", True, verification)
         password = secrets.token_urlsafe(24)
         self.credentials = {"username": "member1", "password": password, "confirmPassword": password}
@@ -75,10 +78,22 @@ class RegistrationTests(unittest.TestCase):
     def issue(self, details):
         response = self.request({"action": "send-code", "username": "member1", **details})
         self.assertEqual(response.status, 200)
-        self.assertEqual(json.loads(response.data), {"retryAfter": 60})
-        code = self.inbox[details["contact"]]
+        result = json.loads(response.data)
+        self.assertEqual(result["retryAfter"], 60)
+        self.assertTrue(0 < result["expiresIn"] <= 300)
+        self.assertNotIn("demoCode", result)
+        code, batch = self.inbox[details["contact"]]
+        self.assertEqual(result["batch"], batch)
+        self.assertRegex(batch, r"^V[0-9A-F]{4}$")
         self.assertRegex(code, r"^[0-9]{6}$")
-        return {**self.credentials, **details, "code": code}
+        return {**self.credentials, **details, "code": code, "verificationId": result["verificationId"]}
+
+    def rejected(self, data, expected):
+        reply = self.request(data)
+        self.assertEqual(reply.status, 400)
+        error = json.loads(reply.data)["error"]
+        self.assertIn(expected, error)
+        self.assertRegex(error, r"排查号 [0-9A-F]{10}")
 
     def test_confirm_binding_and_replay(self):
         data = self.issue(self.email)
@@ -91,7 +106,7 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(reply.status, 201)
         self.assertEqual(json.loads(reply.data)["user"]["role"], "member")
         self.assertIn("Set-Cookie", reply.headers)
-        self.assertEqual(self.request(data).status, 400)
+        self.rejected(data, "已使用")
 
     def test_one_winner_under_concurrent_submission(self):
         data = self.issue(self.email)
@@ -107,16 +122,57 @@ class RegistrationTests(unittest.TestCase):
             self.assertEqual(self.request(replay).status, 429)
         with patch("registration.time.time", return_value=1060), patch("registration.secrets.randbelow", return_value=13):
             second = self.issue(self.email)
-            self.assertEqual(self.request(first).status, 400)
+            self.rejected(first, "页面或注册信息已变化")
+            self.rejected({**second, "code": first["code"]}, "还可尝试 4 次")
         with patch("registration.time.time", return_value=1360):
-            self.assertEqual(self.request(second).status, 400)
+            self.rejected(second, "超过 5 分钟")
 
     def test_failed_attempts_survive_errors(self):
         data = self.issue(self.email)
         wrong = f"{(int(data['code']) + 1) % 1000000:06d}"
-        for _ in range(5):
-            self.assertEqual(self.request({**data, "code": wrong}).status, 400)
-        self.assertEqual(self.request(data).status, 400)
+        for left in range(4, -1, -1):
+            self.rejected({**data, "code": wrong}, f"还可尝试 {left} 次" if left else "已用完")
+        self.rejected(data, "已用完")
+
+    def test_failed_resend_keeps_lifetime_attempts_and_private_diagnostics(self):
+        with patch("registration.time.time", return_value=1000):
+            original = self.issue(self.email)
+            other = self.issue({"contact": "later@example.test"})
+        wrong = f"{(int(original['code']) + 1) % 1000000:06d}"
+
+        def fail(address, code, batch):
+            raise smtplib.SMTPDataError(550, f"private delivery: {address} {code} {batch}".encode())
+        self.site = replace(self.site, verification=replace(self.site.verification, send=fail))
+        with self.assertLogs("registration", level="WARNING") as records:
+            with patch("registration.time.time", return_value=1060):
+                self.rejected({**original, "code": wrong}, "还可尝试 4 次")
+                for data in (original, other):
+                    request = {"action": "send-code", "username": "member1", "contact": data["contact"]}
+                    failed = self.request(request)
+                    self.assertEqual(failed.status, 503)
+                    self.assertEqual(self.request(request).status, 429)
+                self.rejected({**original, "code": wrong}, "还可尝试 3 次")
+                self.assertEqual(self.request(original).status, 201)
+            with patch("registration.time.time", return_value=1300):
+                self.rejected(other, "超过 5 分钟")
+        ref = json.loads(failed.data)["error"].split("排查号 ")[1].rstrip("）")
+        self.assertIn(f"ref={ref} reason=delivery_failed smtp=550", "\n".join(records.output))
+        for record in records.output:
+            self.assertRegex(record, r"^WARNING:registration:registration_verification ref=[0-9A-F]{10} "
+                             r"reason=(delivery_failed|expired|mismatch) smtp=(-|550)$")
+
+    def test_upgrade_keeps_legacy_code(self):
+        with closing(sqlite3.connect(":memory:")) as db, db:
+            db.row_factory = sqlite3.Row
+            db.execute("CREATE TABLE registration_codes(recipient BLOB PRIMARY KEY, sent_at INTEGER, "
+                       "window_start INTEGER, sent_count INTEGER, attempts INTEGER, digest BLOB)")
+            verify = self.site.verification
+            _, key = verify.recipient(self.email)
+            digest = verify.digest(key, "member1", 1000, "012345")
+            db.execute("INSERT INTO registration_codes VALUES(?,1000,1000,1,3,?)", (key, digest))
+            registration.initialize(db)
+            with patch("registration.time.time", return_value=1033):
+                verify.consume(db, "member1", {**self.email, "code": "012345"})
 
     def test_closed_or_unconfigured_and_bad_recipient(self):
         send = {"action": "send-code", "username": "member1", **self.email}
@@ -134,7 +190,7 @@ class RegistrationTests(unittest.TestCase):
             registration.live_verification()
 
     def test_failed_delivery_does_not_activate_code(self):
-        def fail(recipient, code):
+        def fail(recipient, code, batch):
             self.inbox[recipient] = code
             raise OSError("private provider details")
         self.site = replace(self.site, verification=replace(self.site.verification, send=fail))
@@ -148,7 +204,7 @@ class RegistrationTests(unittest.TestCase):
         env = {"ASSOCIATION_VERIFICATION_SECRET": secrets.token_hex(32),
                "ASSOCIATION_SMTP_USER": "club@example.test", "ASSOCIATION_SMTP_PASSWORD": "dummy"}
         with patch.dict(os.environ, env, clear=True), patch("smtplib.SMTP_SSL") as smtp:
-            registration.live_verification().send("a@example.test", "012345")
+            registration.live_verification().send("a@example.test", "012345", "VCAFE")
         self.assertEqual(smtp.call_args.args, ("smtpdm.aliyun.com", 465))
         connection = smtp.return_value.__enter__.return_value
         connection.login.assert_called_once_with("club@example.test", "dummy")
@@ -156,6 +212,8 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(message["From"], "club@example.test")
         self.assertEqual(message["To"], "a@example.test")
         self.assertIn("012345", message.get_content())
+        self.assertIn("VCAFE", message["Subject"])
+        self.assertIn("VCAFE", message.get_content())
 
     def test_invalid_directmail_settings_close_registration(self):
         env = {"ASSOCIATION_VERIFICATION_SECRET": secrets.token_hex(32),

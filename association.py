@@ -497,10 +497,7 @@ class SiteRequest:
             validate_username(username)
             if db.execute("SELECT 1 FROM users WHERE username = member_tag(?)", (username,)).fetchone():
                 raise RequestError(409, "这个用户名已被使用，请返回修改。")
-            receipt = self.config.verification.issue(db, username, value)
-            payload = {"retryAfter": registration.COOLDOWN}
-            if self.config.verification.simulated:
-                payload["demoCode"] = receipt
+            payload = self.config.verification.issue(db, username, value)
             return 200, payload, {}
         password = value.get("password")
         validate_account(username, password)

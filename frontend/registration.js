@@ -7,25 +7,63 @@ export function setupVerification(form, status) {
   const send = form.querySelector("#send-code");
   const hint = form.querySelector("#delivery-hint");
   const simulated = "simulated" in document.body.dataset;
-  const cooldowns = new Map();
+  // Keep delivery metadata in this page only. Changing steps must not reset the cooldown.
+  const deliveries = new Map();
   let revision = 0;
   let sending = false;
   let timer;
+  let expiry;
 
   const recipient = () => contact.value.trim().toLowerCase();
-  const details = () => ({ contact: contact.value.trim(), code: code.value });
+  const account = () => username.value.trim().toLowerCase();
+  const details = () => ({
+    contact: contact.value.trim(), code: code.value, verificationId: deliveries.get(recipient())?.id,
+  });
   function countdown() {
     clearTimeout(timer);
-    const seconds = Math.ceil(((cooldowns.get(recipient()) || 0) - Date.now()) / 1000);
+    const seconds = Math.ceil(((deliveries.get(recipient())?.retryAt || 0) - Date.now()) / 1000);
     send.disabled = sending || seconds > 0;
     send.textContent = sending ? "发送中…" : seconds > 0 ? seconds + " 秒后重发" : "发送验证码";
     if (seconds > 0 && !group.hidden) timer = setTimeout(countdown, 1000);
   }
 
+  function showDelivery() {
+    clearTimeout(expiry);
+    const last = deliveries.get(recipient());
+    if (!last) {
+      hint.textContent = simulated ? "本机模拟收信，可使用 demo@example.test。" : "验证码 5 分钟内有效，请勿转发。";
+      return;
+    }
+    const remaining = last.expiresAt - Date.now();
+    if (remaining <= 0) {
+      hint.textContent = "验证码已过期，请重新获取。";
+      return;
+    }
+    if (last.account !== account()) {
+      hint.textContent = "用户名已改变。请改回原用户名，或为当前用户名重新获取验证码。";
+      return;
+    }
+    const label = document.createElement("strong");
+    label.textContent = last.demoCode || last.batch || "最新邮件";
+    hint.replaceChildren(last.demoCode ? "模拟邮件 " : last.batch ? "请核对邮件批次 " : "请使用",
+      label, "，验证码 5 分钟内有效。重发成功后旧码失效。");
+    expiry = setTimeout(showDelivery, remaining);
+  }
+
+  function ready() {
+    const last = deliveries.get(recipient());
+    if (last && last.account !== account()) {
+      showDelivery();
+      statusMessage(status, "当前用户名与发信时不同，无法使用之前的验证码。", true);
+      return false;
+    }
+    return !sending;
+  }
+
   function resetCode() {
     revision++;
     code.value = "";
-    hint.textContent = simulated ? "本机模拟收信，可使用 demo@example.test。" : "验证码 5 分钟内有效，请勿转发。";
+    showDelivery();
     statusMessage(status, "");
     countdown();
   }
@@ -35,7 +73,9 @@ export function setupVerification(form, status) {
   send.addEventListener("click", async () => {
     if (sending || !contact.reportValidity()) return;
     const key = recipient();
-    resetCode();
+    const owner = account();
+    clearTimeout(expiry);
+    statusMessage(status, "");
     const request = revision;
     sending = true;
     countdown();
@@ -44,22 +84,21 @@ export function setupVerification(form, status) {
       const result = await api("/api/register", {
         action: "send-code", username: username.value, contact: contact.value.trim(),
       });
-      cooldowns.set(key, Date.now() + result.retryAfter * 1000);
+      deliveries.set(key, {
+        account: owner, id: result.verificationId, batch: result.batch,
+        retryAt: Date.now() + result.retryAfter * 1000,
+        expiresAt: Date.now() + (result.expiresIn ?? 300) * 1000,
+        demoCode: simulated ? result.demoCode : undefined,
+      });
       if (request !== revision) return;
-      if (simulated && result.demoCode) {
-        const digits = document.createElement("strong");
-        digits.textContent = result.demoCode;
-        hint.replaceChildren("模拟邮件 ", digits, " · 5 分钟内有效");
-      } else {
-        hint.textContent = "验证码已发送，请在 5 分钟内查收并填写。";
-      }
+      code.value = "";
       code.focus();
     } catch (error) {
       if (request !== revision) return;
-      hint.textContent = "";
       statusMessage(status, error.message, true);
     } finally {
       sending = false;
+      showDelivery();
       countdown();
     }
   });
@@ -71,5 +110,5 @@ export function setupVerification(form, status) {
     if (active) contact.focus();
   }
 
-  return { show, details, get active() { return !group.hidden; }, get sending() { return sending; } };
+  return { show, details, ready, get active() { return !group.hidden; } };
 }

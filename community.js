@@ -159,7 +159,7 @@ function setupAccount() {
       animateNavigation(panel);
       return;
     }
-    if (registering && verification.sending) return;
+    if (registering && !verification.ready()) return;
     const submittedMode = registering;
     const submittedRevision = modeRevision;
     for (const toggle of passwordToggles) setPasswordVisibility(toggle, false);

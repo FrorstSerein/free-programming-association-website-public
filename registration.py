@@ -31,13 +31,26 @@ MAILBOX = re.compile(
     r"[a-zA-Z0-9_+%-]+(?:\.[a-zA-Z0-9_+%-]+)*@"
     r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}"
 )
-INVALID_CODE = "验证码错误或已失效，请检查后重试。"
+INVALID_CODE = "请核对用户名、邮箱和最新邮件中的验证码。仍无法注册时，请重新获取验证码。"
+CHANGED = "验证页面或注册信息已变化。请在最后一次发信的页面核对用户名、邮箱和邮件批次。"
+EXHAUSTED = "本次验证码的 5 次尝试已用完，请重新获取。"
 
 
 class VerificationError(Exception):
     def __init__(self, status, message):
         super().__init__(message)
         self.status = status
+
+
+def diagnostic(reason, message, status=400, *, smtp_status=None):
+    # Only fixed reason names, a random support reference and a numeric SMTP status.
+    # Never accept a reference from a browser or interpolate a provider exception.
+    reference = secrets.token_hex(5).upper()
+    logging.getLogger(__name__).warning(
+        "registration_verification ref=%s reason=%s smtp=%s", reference, reason,
+        smtp_status if type(smtp_status) is int and 100 <= smtp_status <= 599 else "-",
+    )
+    return VerificationError(status, f"{message}（排查号 {reference}）")
 
 
 def reserve_free_mail(ledger):
@@ -64,9 +77,14 @@ def initialize(db):
     db.execute("""
         CREATE TABLE IF NOT EXISTS registration_codes (
             recipient BLOB PRIMARY KEY, sent_at INTEGER NOT NULL, window_start INTEGER NOT NULL,
-            sent_count INTEGER NOT NULL, attempts INTEGER NOT NULL, digest BLOB
+            sent_count INTEGER NOT NULL, attempts INTEGER NOT NULL, digest BLOB, active_at INTEGER
         )
     """)
+    # sent_at limits delivery attempts. Only active_at anchors the code's original lifetime.
+    if not any(row[1] == "active_at" for row in db.execute("PRAGMA table_info(registration_codes)")):
+        db.execute("ALTER TABLE registration_codes ADD COLUMN active_at INTEGER")
+    db.execute("UPDATE registration_codes SET active_at=sent_at WHERE active_at IS NULL AND digest IS NOT NULL")
+    db.commit()
 
 
 def valid_mailbox(value):
@@ -77,7 +95,7 @@ def valid_mailbox(value):
 @dataclass(frozen=True)
 class Verification:
     secret: bytes = field(repr=False)
-    send: Callable[[str, str], str | None] = field(repr=False)
+    send: Callable[[str, str, str], str | None] = field(repr=False)
     simulated: bool = False
     free_ledger: Path | None = None
 
@@ -95,6 +113,11 @@ class Verification:
         data = key + f":{username.lower()}:{sent_at}:{code}".encode()
         return hmac.digest(self.secret, data, hashlib.sha256)
 
+    def delivery_id(self, key, username, sent_at):
+        # Bind detailed feedback to the page that requested this delivery, independently of the code.
+        data = b"delivery:" + key + f":{username.lower()}:{sent_at}".encode()
+        return hmac.digest(self.secret, data, hashlib.sha256).hex()
+
     def issue(self, db, username, value):
         destination, key = self.recipient(value)
         now = int(time.time())
@@ -104,39 +127,51 @@ class Verification:
         start, count = now, 0
         if prior:
             if now - prior["sent_at"] < COOLDOWN:
-                raise VerificationError(429, "发送太频繁，请稍后再试。")
+                wait = COOLDOWN - (now - prior["sent_at"])
+                raise VerificationError(429, f"请等待 {wait} 秒再发。已有有效验证码可继续使用。")
             if now - prior["window_start"] < 3600:
                 start, count = prior["window_start"], prior["sent_count"]
         recent = db.execute("SELECT count(*) FROM registration_codes WHERE sent_at > ?", (now - 60,)).fetchone()[0]
         if count >= 5 or recent >= 30:
             raise VerificationError(429, "已达到发送上限，请稍后再试。")
         if self.free_ledger is not None:
-            reserve_free_mail(self.free_ledger)
-        # Reserve the recipient before network I/O. Failed deliveries never activate a code.
+            try:
+                reserve_free_mail(self.free_ledger)
+            except VerificationError as error:
+                reason = "quota_unavailable" if error.status == 503 else "quota_limit"
+                raise diagnostic(reason, str(error), error.status) from None
+        # Reserve rate limits before network I/O. Do not restore an old snapshot on failure:
+        # concurrent attempts or a successful registration must survive a failed resend.
         db.execute("""
-            INSERT OR REPLACE INTO registration_codes
+            INSERT INTO registration_codes
             (recipient, sent_at, window_start, sent_count, attempts, digest)
             VALUES (?, ?, ?, ?, 0, NULL)
+            ON CONFLICT(recipient) DO UPDATE SET sent_at=excluded.sent_at,
+                window_start=excluded.window_start, sent_count=excluded.sent_count
         """, (key, now, start, count + 1))
         db.commit()
         code = f"{secrets.randbelow(1_000_000):06d}"
+        delivery = self.delivery_id(key, username, now)
+        batch = "V" + delivery[:4].upper()
         try:
-            receipt = self.send(destination, code)
+            receipt = self.send(destination, code, batch)
         except Exception as exc:
-            # Never log provider response text, recipient, credentials or verification code.
-            status = getattr(exc, "smtp_code", None)
-            logging.getLogger(__name__).warning(
-                "Registration mail failed: %s, SMTP status %s", type(exc).__name__,
-                status if isinstance(status, int) else "unavailable",
-            )
-            raise VerificationError(503, "验证邮件发送失败，请稍后重试。") from None
+            raise diagnostic("delivery_failed", "本次发信失败。原验证码若仍有效可继续使用，或等 60 秒重发。",
+                             503, smtp_status=getattr(exc, "smtp_code", None)) from None
+        db.execute("BEGIN IMMEDIATE")
+        remaining = now + LIFETIME - int(time.time())
+        if remaining <= 0:
+            raise diagnostic("delivery_timeout", "邮件投递时间过长，请重新获取验证码。", 409)
         changed = db.execute("""
-            UPDATE registration_codes SET attempts = ?, digest = ?
+            UPDATE registration_codes SET attempts = ?, digest = ?, active_at = ?
             WHERE recipient = ? AND sent_at = ?
-        """, (MAX_TRIES, self.digest(key, username, now, code), key, now))
+        """, (MAX_TRIES, self.digest(key, username, now, code), now, key, now))
         if not changed.rowcount:
-            raise VerificationError(409, "验证码已更新，请使用最新的验证码。")
-        return receipt
+            raise diagnostic("superseded", "已有更新的发送请求，请核对最后一次发信页面的批次。", 409)
+        payload = {"retryAfter": COOLDOWN, "expiresIn": remaining, "verificationId": delivery, "batch": batch}
+        if self.simulated:
+            payload["demoCode"] = receipt
+        return payload
 
     def consume(self, db, username, value):
         _, key = self.recipient(value)
@@ -146,13 +181,34 @@ class Verification:
         # Successful consumption, account creation and session creation share one transaction.
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT * FROM registration_codes WHERE recipient = ?", (key,)).fetchone()
-        if not row or not row["attempts"] or row["sent_at"] <= int(time.time()) - LIFETIME:
-            raise VerificationError(400, INVALID_CODE)
-        expected = self.digest(key, username, row["sent_at"], code)
+        delivery = value.get("verificationId")
+        if not row or row["active_at"] is None:
+            raise diagnostic("missing", CHANGED if delivery is not None else INVALID_CODE)
+        active = row["active_at"]
+        if delivery is not None and not (
+            isinstance(delivery, str) and re.fullmatch("[0-9a-f]{64}", delivery)
+            and hmac.compare_digest(delivery, self.delivery_id(key, username, active))
+        ):
+            raise diagnostic("delivery_changed", CHANGED)
+
+        # Old tabs can still register, but an address alone must not reveal verification state.
+        def reject(reason, message):
+            raise diagnostic(reason, message if delivery else INVALID_CODE)
+
+        if row["digest"] is None:
+            reject("used", "验证码已使用。若已注册，请直接登录。")
+        if not row["attempts"]:
+            reject("exhausted", EXHAUSTED)
+        if active <= int(time.time()) - LIFETIME:
+            reject("expired", "验证码已超过 5 分钟，请重新获取。")
+        expected = self.digest(key, username, active, code)
         if not hmac.compare_digest(row["digest"], expected):
             db.execute("UPDATE registration_codes SET attempts = attempts - 1 WHERE recipient = ?", (key,))
             db.commit()  # An invalid attempt must survive the request error.
-            raise VerificationError(400, INVALID_CODE)
+            left = row["attempts"] - 1
+            if not left:
+                reject("exhausted", EXHAUSTED)
+            reject("mismatch", f"验证码不正确，请核对邮件批次和 6 位数字。还可尝试 {left} 次。")
         db.execute("UPDATE registration_codes SET attempts = 0, digest = NULL WHERE recipient = ?", (key,))
 
 
@@ -171,15 +227,17 @@ class LocalSMTPTransport(smtplib.SMTP_SSL):
             return self.context.wrap_socket(connection, server_hostname=host)
 
 
-def send_email(destination, code, *, host, sender, password, socket_path=None):
+def send_email(destination, code, batch, *, host, sender, password, socket_path=None):
     message = EmailMessage()
     message["From"] = sender
     message["To"] = destination
-    message["Subject"] = "自由编程协会 · 注册验证码"
+    message["Subject"] = f"自由编程协会 · 注册验证码 · {batch}"
     message["Date"] = formatdate(usegmt=True)
     message["Message-ID"] = make_msgid(domain=sender.split("@")[1])
     message.set_content(
-        f"你的注册验证码是 {code}，{LIFETIME // 60} 分钟内有效。\n请勿转发验证码。如非本人操作，请忽略这封邮件。"
+        f"你的注册验证码是 {code}，{LIFETIME // 60} 分钟内有效。\n"
+        f"请确认注册页显示的邮件批次为 {batch}。重发成功后，之前的验证码失效。\n"
+        "请勿转发验证码。如非本人操作，请忽略这封邮件。"
     )
     context = ssl.create_default_context()
     transport = (LocalSMTPTransport(host, path=socket_path, timeout=8, context=context)

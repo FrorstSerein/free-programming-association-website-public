@@ -18,7 +18,7 @@ CLIENT_DISCONNECTS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedEr
 
 def preview_verification():
     # Only the standalone loopback demo has a simulated inbox. No outbound requests.
-    def local_inbox(destination, code):
+    def local_inbox(destination, code, batch):
         return code
 
     return Verification(secrets.token_bytes(32), local_inbox, simulated=True)
